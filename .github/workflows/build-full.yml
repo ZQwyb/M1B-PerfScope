@@ -72,13 +72,25 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
-          ./gradlew build \
-            -PmcVersion=${{ matrix.mc }} \
-            -Pplatform=${{ matrix.platform }} \
-            --no-daemon --console=plain --stacktrace \
-            2>&1 | tee build-${{ matrix.mc }}-${{ matrix.platform }}.log
+          # 重试一次：偶发的是下载被截断（zip 损坏 / 429），不是配置错
+          for attempt in 1 2; do
+            if ./gradlew build \
+              -PmcVersion=${{ matrix.mc }} \
+              -Pplatform=${{ matrix.platform }} \
+              --no-daemon --console=plain --stacktrace \
+              2>&1 | tee -a build-${{ matrix.mc }}-${{ matrix.platform }}.log; then
+              exit 0
+            fi
+            echo "attempt ${attempt} failed, retrying in 20s..."
+            sleep 20
+          done
+          exit 1
         env:
           GRADLE_OPTS: -Xmx3G
+
+      - name: Verify jar
+        run: |
+          bash tools/verify-jar.sh build/libs/*.jar ${{ matrix.mc }} ${{ matrix.platform }}
 
       - name: Upload jar
         uses: actions/upload-artifact@v4

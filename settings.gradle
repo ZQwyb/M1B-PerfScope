@@ -3,6 +3,7 @@ pluginManagement {
         maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
         maven { name = 'NeoForged'; url = 'https://maven.neoforged.net/releases/' }
         maven { name = 'CentralMirror'; url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+        // mavenCentral() 放最后（429 会被当成致命错）
         mavenCentral()
         gradlePluginPortal()
     }

@@ -20,6 +20,7 @@ buildscript {
         // repo.maven.apache.org 在 CI 32 格并发下会返回 429 Too Many Requests，
         // 而 MC 依赖的 parent POM 又必须从 Central 取，镜像放在最前面避免被限流。
         maven { name = 'CentralMirror'; url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+        // mavenCentral() 放最后（429 会被当成致命错）
         mavenCentral()
         gradlePluginPortal()
     }
@@ -100,9 +101,11 @@ repositories {
     // Central 镜像放最前：MC 依赖的 parent POM 必须从 Central 取，
     // 而 repo.maven.apache.org 在并发构建下会 429（Too Many Requests）。
     maven { name = 'CentralMirror'; url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
-    mavenCentral()
     maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
     maven { name = 'NeoForged'; url = 'https://maven.neoforged.net/releases/' }
+    // mavenCentral() 放最后：Gradle 把 429 当致命错（不是『没找到』），
+    // 放前面会导致 Fabric / NeoForged 仓库根本没机会被查。
+    mavenCentral()
 }
 
 // ---------------- 依赖 ----------------
