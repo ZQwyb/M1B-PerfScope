@@ -79,7 +79,10 @@ async function readJson(request) {
   const enc = (request.headers.get('Content-Encoding') || '').toLowerCase();
   if (enc === 'gzip') {
     const ds = new DecompressionStream('gzip');
-    body = await new Response(body.stream().pipeThrough(ds)).arrayBuffer();
+    // 注意：body 是 ArrayBuffer，没有 .stream()；
+    // 且 ArrayBuffer 不是合法的 BodyInit（只有 ArrayBufferView 才是），所以用 Blob 包一层。
+    const stream = new Blob([body]).stream().pipeThrough(ds);
+    body = await new Response(stream).arrayBuffer();
   } else if (enc && enc !== 'identity') {
     throw Object.assign(new Error('unsupported_encoding'), { status: 415 });
   }
