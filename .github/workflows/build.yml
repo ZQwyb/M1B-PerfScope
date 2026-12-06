@@ -58,10 +58,10 @@ jobs:
         # core 是纯 Java（零 MC 依赖），单独用 javac+java 跑自测，不进 Gradle
         run: |
           mkdir -p /tmp/coreout
-          javac -nowarn -d /tmp/coreout $(find core/src/main/java core/src/test/java -name '*.java')
+          # core 与 mc 都是纯 Java（零 MC 导入），一次 javac 全编出来：
+          # mc 依赖 core，分两次编会报 package ... does not exist。
+          javac -nowarn -d /tmp/coreout $(find core/src/main/java core/src/test/java mc/src/main/java mc/src/test/java -name '*.java')
           java -cp /tmp/coreout com.zqwyb.perfscope.core.CoreSelfTest
-          # mc 模块也是纯反射（零 MC 导入），同样可以本地编译并验证安全降级
-          javac -nowarn -d /tmp/coreout $(find mc/src/main/java mc/src/test/java -name '*.java')
           java -cp /tmp/coreout com.zqwyb.perfscope.mc.McSelfTest
 
       - name: Set up Gradle
@@ -106,6 +106,10 @@ jobs:
           set -x
           mkdir -p ci-logs
           ls -l build-*.log || true
+          if [ ! -f build-${{ matrix.mc }}-${{ matrix.platform }}.log ]; then
+            echo '没有构建日志（构建步骤可能没跑），不发布分支'
+            exit 0
+          fi
           cp build-${{ matrix.mc }}-${{ matrix.platform }}.log \
              'ci-logs/${{ matrix.mc }}-${{ matrix.platform }}.log' || true
           git config user.name "ci-bot"
