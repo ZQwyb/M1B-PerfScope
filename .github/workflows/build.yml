@@ -17,9 +17,9 @@ permissions:
 # 只能由 CI 矩阵逐格调用：
 #     ./gradlew build -PmcVersion=<mc> -Pplatform=<platform> -PmapStyle=<style>
 #
-# 【mapStyle】1.21.x 是混淆版需要映射；Loom 1.19 是否把 1.21.x 判为
-# 混淆版存在疑问（它读 Mojang 新版 _minecraft_info.json，旧版本缺字段可能误判），
-# 所以 default（Loom 默认=yarn）/ mojang 两种写法并行跑，用实测结果定稿。
+# 【Fabric 插件变体】1.21.x 用 fabric-loom（remap 变体，可配 mappings）；
+# 26.x 游戏本体已去混淆，用 net.fabricmc.fabric-loom（no-remap 变体）。
+# 用错变体会报 Cannot use Mojang mappings in a non-obfuscated environment。
 # ============================================================
 
 jobs:
@@ -35,10 +35,7 @@ jobs:
         platform:
           - fabric
           - neoforge
-        mapStyle:
-          - default
-          - mojang
-    name: quick ${{ matrix.mc }} / ${{ matrix.platform }} / ${{ matrix.mapStyle }}
+    name: quick ${{ matrix.mc }} / ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
 
@@ -56,19 +53,18 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
-          ./gradlew build \\
-            -PmcVersion=${{ matrix.mc }} \\
-            -Pplatform=${{ matrix.platform }} \\
-            -PmapStyle=${{ matrix.mapStyle }} \\
-            --no-daemon --console=plain --stacktrace \\
-            2>&1 | tee build-${{ matrix.mc }}-${{ matrix.platform }}-${{ matrix.mapStyle }}.log
+          ./gradlew build \
+            -PmcVersion=${{ matrix.mc }} \
+            -Pplatform=${{ matrix.platform }} \
+            --no-daemon --console=plain --stacktrace \
+            2>&1 | tee build-${{ matrix.mc }}-${{ matrix.platform }}.log
         env:
           GRADLE_OPTS: -Xmx3G
 
       - name: Upload jar
         uses: actions/upload-artifact@v4
         with:
-          name: perfscope-${{ matrix.mc }}-${{ matrix.platform }}-${{ matrix.mapStyle }}
+          name: perfscope-${{ matrix.mc }}-${{ matrix.platform }}
           path: build/libs/*.jar
           if-no-files-found: error
 
@@ -76,13 +72,18 @@ jobs:
       # 没有 GitHub admin 权限时也能用 SSH 拉到完整报错
       - name: Publish failure log
         if: failure()
+        continue-on-error: true
         run: |
+          set -x
           mkdir -p ci-logs
-          cp build-${{ matrix.mc }}-${{ matrix.platform }}-${{ matrix.mapStyle }}.log \\
-             "ci-logs/${{ matrix.mc }}-${{ matrix.platform }}-${{ matrix.mapStyle }}.log" 2>/dev/null || true
+          ls -l build-*.log || true
+          cp build-${{ matrix.mc }}-${{ matrix.platform }}.log \
+             'ci-logs/${{ matrix.mc }}-${{ matrix.platform }}.log' || true
           git config user.name "ci-bot"
           git config user.email "ci-bot@users.noreply.github.com"
           git add -A ci-logs
-          git commit -m "ci log ${{ matrix.mc }} ${{ matrix.platform }} ${{ matrix.mapStyle }}" || true
-          git push --force origin \\
-            HEAD:refs/heads/ci-logs/${{ matrix.mc }}-${{ matrix.platform }}-${{ matrix.mapStyle }}
+          git commit -m "ci log ${{ matrix.mc }} ${{ matrix.platform }}" || true
+          git push --force origin \
+            HEAD:refs/heads/ci-logs/${{ matrix.mc }}-${{ matrix.platform }} || true
+
+            HEAD:refs/heads/ci-logs/${{ matrix.mc }}-${{ matrix.platform }}

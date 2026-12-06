@@ -75,7 +75,6 @@ def depMc = ext.mcVersion
 def depFamily = ext.family
 def depLoader = ext.fabricLoader
 def depApi = ext.fabricApi
-def mapStyle = (project.findProperty('mapStyle') ?: 'default').toString()
 
 sourceSets {
     main {
@@ -120,16 +119,12 @@ if (ext.platform == 'fabric') {
             // 1.21.x 仍是混淆版（Mojang 元数据里仍有 client_mappings），
             // 需要映射 + 重映射到中间名（modImplementation）。
             //
-            // 映射方式由 -PmapStyle 控制（default / mojang / yarn）：
-            // Loom 1.19 对 1.21.x 是否判定为混淆版存在疑问（它读 Mojang 新版
-            // _minecraft_info.json，旧版本该文件缺字段可能误判），
-            // 所以先把三种写法并行跑一遍，用实测结果定稿。
-            if (mapStyle == 'mojang') {
-                mappings loom.officialMojangMappings()
-            } else if (mapStyle == 'yarn') {
-                mappings 'net.fabricmc:yarn:' + depMc + '+build.1:v2'
-            }
-            // default：不声明 mappings，用 Loom 默认（对混淆版本即 yarn）
+            // 1.21.x 用 Mojang 官方映射（官方 example mod 同一写法）。
+            // 注意：必须配合 remap 变体插件 `fabric-loom`；
+            // 若误用 no-remap 变体（net.fabricmc.fabric-loom），
+            // disableObfuscation 会被置 true，这里就会报
+            // Cannot use Mojang mappings in a non-obfuscated environment。
+            mappings loom.officialMojangMappings()
             modImplementation 'net.fabricmc:fabric-loader:' + depLoader
             modImplementation 'net.fabricmc.fabric-api:fabric-api:' + depApi
         } else {
