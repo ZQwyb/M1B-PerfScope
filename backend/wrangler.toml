@@ -1,0 +1,13 @@
+name = "m1b-perfscope-collector"
+main = "worker.js"
+compatibility_date = "2026-12-06"
+
+# D1 绑定（wrangler d1 create m1b-perfscope 后填 database_id）
+[[d1_databases]]
+binding = "DB"
+database_name = "m1b-perfscope"
+database_id = "REPLACE_WITH_YOUR_D1_ID"
+
+# 可选：设置后 mod 上报必须带 X-Token 头（防止被灌垃圾）
+# [vars]
+# INGEST_TOKEN = "换成一个随机长字符串"
