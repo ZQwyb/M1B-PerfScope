@@ -119,12 +119,16 @@ if (ext.platform == 'fabric') {
             // 1.21.x 仍是混淆版（Mojang 元数据里仍有 client_mappings），
             // 需要映射 + 重映射到中间名（modImplementation）。
             //
-            // 1.21.x 用 Mojang 官方映射（官方 example mod 同一写法）。
-            // 注意：必须配合 remap 变体插件 `fabric-loom`；
-            // 若误用 no-remap 变体（net.fabricmc.fabric-loom），
-            // disableObfuscation 会被置 true，这里就会报
-            // Cannot use Mojang mappings in a non-obfuscated environment。
-            mappings loom.officialMojangMappings()
+            // 1.21.x 用 yarn 映射（Fabric 标准路径）。
+            //
+            // 为什么不用 Mojang 官方映射：fabric-api 各子模块的 access widener
+            // 写的是 intermediary 命名空间，而官方映射期望 official 命名空间，
+            // 会报 Expected official namespace for access widener entry,
+            // found: intermediary in mod: fabric-biome-api-v1。
+            //
+            // 本模组访问 MC API 全靠反射（源码零 MC 导入），
+            // 所以用哪套命名空间都一样，yarn 反而兼容性最好。
+            mappings 'net.fabricmc:yarn:' + depMc + '+build.1:v2'
             modImplementation 'net.fabricmc:fabric-loader:' + depLoader
             modImplementation 'net.fabricmc.fabric-api:fabric-api:' + depApi
         } else {
