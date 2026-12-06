@@ -49,6 +49,9 @@ gradle/          版本矩阵表 + 单组合构建模板
 所有组合共用同一份业务代码：`settings.gradle` 从 `gradle/versions.gradle`
 的矩阵表动态生成 (MC版本 × 加载器) 子项目，每个子项目只叠加自己需要的源目录。
 
+加载器只有 **Fabric** 与 **NeoForge**。Forge 不做 —— 这样 1.21.2 没有 Forge
+也不影响它照常支持。
+
 ---
 
 ## 本地构建
