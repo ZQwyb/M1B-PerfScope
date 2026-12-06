@@ -99,13 +99,40 @@ ext.resolveNeoForgeVersion = { String mc ->
     }
     def chosen = null
     def usedPrefix = null
+    // 版本号 -> 可比较的整数数组（'21.1.209' -> [21,1,209]）
+    def vkey = { String v ->
+        v.tokenize('.').collect { q -> q.isInteger() ? q.toInteger() : 0 }
+    }
+    // 逐段比较，长度不同按 0 补齐（'26.3.0.5' vs '26.3.0.76'）
+    def vcmp = { List a, List b ->
+        int n = Math.max(a.size(), b.size())
+        for (int i = 0; i < n; i++) {
+            int x = i < a.size() ? a[i] : 0
+            int y = i < b.size() ? b[i] : 0
+            if (x != y) {
+                return x <=> y
+            }
+        }
+        return 0
+    }
     prefixes.each { pfx ->
         if (chosen != null) {
             return
         }
         def hits = stable.findAll { it.startsWith(pfx) }
         if (!hits.isEmpty()) {
-            chosen = hits.max { v -> v.tokenize('.').collect { q -> q.isInteger() ? q.toInteger() : 0 } }
+            // 不用 max{...}：Groovy 会把闭包当比较器（两参），返回 List 无法比较，
+            // 报 "Cannot compare java.util.ArrayList"。这里显式遍历取最大。
+            String best = null
+            List bestKey = null
+            for (String h : hits) {
+                List k = vkey(h)
+                if (bestKey == null || vcmp(k, bestKey) > 0) {
+                    best = h
+                    bestKey = k
+                }
+            }
+            chosen = best
             usedPrefix = pfx
         }
     }

@@ -79,7 +79,18 @@ repositories {
 
 // ---------------- 依赖 ----------------
 if (ext.platform == 'fabric') {
-    apply plugin: 'net.fabricmc.fabric-loom'
+    // 【关键】1.21.x 仍是混淆版，必须用 fabric-loom（remap 变体）；
+    // 26.x 游戏本体已去混淆，必须用 net.fabricmc.fabric-loom（no-remap 变体）。
+    // 之前两个 family 都用 net.fabricmc.fabric-loom，导致 1.21.x 报
+    // "Cannot use Mojang mappings in a non-obfuscated environment"：
+    // no-remap 变体会把 disableObfuscation 置 true，此时不允许再配 mappings。
+    // 两个 id 在同一个 loom jar 里，插件类路径已由 plugins{} 块加载好，
+    // 这里按 family 选 apply 哪个 id 即可。
+    if (depFamily == 'mc121') {
+        apply plugin: 'fabric-loom'
+    } else {
+        apply plugin: 'net.fabricmc.fabric-loom'
+    }
 
     dependencies {
         minecraft 'com.mojang:minecraft:' + depMc
@@ -92,6 +103,15 @@ if (ext.platform == 'fabric') {
             // 26.x 游戏已去混淆：不需要 mappings，也不需要重映射
             implementation 'net.fabricmc:fabric-loader:' + depLoader
             implementation 'net.fabricmc.fabric-api:fabric-api:' + depApi
+        }
+    }
+
+    // 告诉 Loom 哪个 sourceSet 是这个 mod 的（重映射与 jar 打包都依赖它）
+    loom {
+        mods {
+            "${project.findProperty('mod_id') ?: 'm1b_perfscope'}" {
+                sourceSet project.sourceSets.main
+            }
         }
     }
 } else if (ext.platform == 'neoforge') {
