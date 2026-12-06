@@ -66,6 +66,13 @@ jobs:
           # 1.21.x 的编译目标 JDK 21 由 Gradle toolchain（foojay）自动下载。
           java-version: '25'
 
+      - name: Core self test
+        # core 是纯 Java（零 MC 依赖），单独用 javac+java 跑自测，不进 Gradle
+        run: |
+          mkdir -p /tmp/coreout
+          javac -nowarn -d /tmp/coreout $(find core/src/main/java core/src/test/java -name '*.java')
+          java -cp /tmp/coreout com.zqwyb.perfscope.core.CoreSelfTest
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 

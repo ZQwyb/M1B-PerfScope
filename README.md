@@ -84,6 +84,30 @@ gradle/          版本矩阵表 + 依赖解析
 
 ---
 
+## 数据收集端
+
+数据落在自己的 Cloudflare Worker + D1 上（`backend/` 目录）：
+
+- `POST /v1/ingest` —— 接收批次（gzip 的 JSON），按 `batch_id` 幂等去重
+- `GET /v1/stats` —— 聚合查询（按 MC 版本 / 加载器 / GPU 厂商等维度分组）
+- `GET /v1/health` —— 健康检查
+
+```bash
+cd backend
+npx wrangler d1 create m1b-perfscope          # 把 database_id 填进 wrangler.toml
+npx wrangler d1 execute m1b-perfscope --file=schema.sql
+npx wrangler deploy
+```
+
+本地契约自测（假 D1，21 项断言）：
+
+```bash
+node backend/test/worker.test.mjs
+```
+
+详细说明见 `backend/README.md`。
+
 ## 许可
+
 
 MIT

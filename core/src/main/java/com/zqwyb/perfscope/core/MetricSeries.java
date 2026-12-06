@@ -65,7 +65,13 @@ public final class MetricSeries {
         max = -Double.MAX_VALUE;
     }
 
-    /** 生成可 JSON 化的快照：p50 / p95 / p99 / min / max / avg / n。 */
+    /**
+     * 生成可 JSON 化的快照：p50 / p95 / p99 / min / max / avg / n。
+     *
+     * <p>分位数口径是**最近秩法**（下标 = ceil(p × n) − 1），不做插值：
+     * p95 就是真实观测到的那个值，而不是在两个观测值之间插出来的。
+     * 这样「p95 帧时间 = 18.9 ms」永远对应一次真实的慢帧，便于回溯。
+     */
     public Map<String, Object> snapshot() {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("n", count);
