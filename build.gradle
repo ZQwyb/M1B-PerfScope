@@ -54,6 +54,7 @@ def depMc = ext.mcVersion
 def depFamily = ext.family
 def depLoader = ext.fabricLoader
 def depApi = ext.fabricApi
+def mapStyle = (project.findProperty('mapStyle') ?: 'default').toString()
 
 sourceSets {
     main {
@@ -95,12 +96,24 @@ if (ext.platform == 'fabric') {
     dependencies {
         minecraft 'com.mojang:minecraft:' + depMc
         if (depFamily == 'mc121') {
-            // 1.21.x 仍是混淆版：需要 Mojang 官方映射 + 重映射到中间名
-            mappings loom.officialMojangMappings()
+            // 1.21.x 仍是混淆版（Mojang 元数据里仍有 client_mappings），
+            // 需要映射 + 重映射到中间名（modImplementation）。
+            //
+            // 映射方式由 -PmapStyle 控制（default / mojang / yarn）：
+            // Loom 1.19 对 1.21.x 是否判定为混淆版存在疑问（它读 Mojang 新版
+            // _minecraft_info.json，旧版本该文件缺字段可能误判），
+            // 所以先把三种写法并行跑一遍，用实测结果定稿。
+            if (mapStyle == 'mojang') {
+                mappings loom.officialMojangMappings()
+            } else if (mapStyle == 'yarn') {
+                mappings 'net.fabricmc:yarn:' + depMc + '+build.1:v2'
+            }
+            // default：不声明 mappings，用 Loom 默认（对混淆版本即 yarn）
             modImplementation 'net.fabricmc:fabric-loader:' + depLoader
             modImplementation 'net.fabricmc.fabric-api:fabric-api:' + depApi
         } else {
-            // 26.x 游戏已去混淆：不需要 mappings，也不需要重映射
+            // 26.x 游戏已去混淆（Mojang 元数据里没有 client_mappings）：
+            // 不需要 mappings，也不需要重映射
             implementation 'net.fabricmc:fabric-loader:' + depLoader
             implementation 'net.fabricmc.fabric-api:fabric-api:' + depApi
         }
@@ -117,8 +130,8 @@ if (ext.platform == 'fabric') {
 } else if (ext.platform == 'neoforge') {
     apply plugin: 'net.neoforged.moddev'
 
-    ext.neoforgeVersion = ext.resolveNeoForgeVersion.call(depMc)
-    def nfVersion = ext.neoforgeVersion
+    def nfVersion = ext.mcTable[depMc][1]
+    ext.neoforgeVersion = nfVersion
 
     neoForge {
         version = nfVersion

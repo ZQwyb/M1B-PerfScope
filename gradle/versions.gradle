@@ -1,5 +1,3 @@
-import groovy.xml.XmlSlurper
-
 // ============================================================
 // 版本矩阵表（MC 版本 -> 依赖与工具链）
 //
@@ -11,139 +9,56 @@ import groovy.xml.XmlSlurper
 //   一次构建 = 一个 (MC版本 × 加载器)，由 CI 矩阵用
 //   -PmcVersion / -Pplatform 分别驱动。源码共享，业务代码只有一份。
 //
-// 【NeoForge 版本号方案】两代不一样，别混：
-//   MC 1.21.x  ->  21.<minor>.<build>      例：21.1.209 / 21.11.63
-//   MC 26.x    ->  26.<minor>.<patch>.<build>  例：26.1.0.5 / 26.3.0.2
-//   （26.x 世代 tag 实测形如 release/26.1.0.0-alpha.15，确为四段式；
-//     1.21.x 世代 tag 形如 release/21.1.209，三段式）
+// 【NeoForge 版本号】全部写死，不再在构建时拉网络 ——
+// 动态解析会导致每次构建结果不同、不可复现，且慢。
 //
-// 【解析方式】NeoForge 的 maven-metadata 在本机被 DNS 污染拿不到，
-//   所以在构建时（CI 环境网络正常）实时拉取并挑最高的稳定版。
-//   前缀匹配不上就抛异常，并把同代候选版本一起打出来，便于对着改表。
+// 数据来源：2026-12-06 由 CI 的 probe 工作流抓取官方
+//   maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml
+//   （共 1883 个版本号）逐前缀比对得到。
 //
-// 数据来源（2026-12-06 实测）：
-//   fabricApi   = maven.fabricmc.net fabric-api maven-metadata 逐版本解析
-//   fabricLoader= meta.fabricmc.net 推荐 loader（16 个版本实测均为 0.20.1）
-//   neoforge    = 构建时从 maven.neoforged.net 动态解析
+// 【重要事实】有 6 个 MC 版本的 NeoForge 至今没有正式版，只有 beta：
+//   MC 1.21.2 -> 只有 21.2.0-beta / 21.2.1-beta
+//   MC 1.21.6 -> 只有 beta（最高 21.6.20-beta）
+//   MC 1.21.7 -> 只有 beta（最高 21.7.25-beta）
+//   MC 1.21.9 -> 只有 beta（最高 21.9.16-beta）
+//   MC 26.1   -> 26.1.0.x 全是 beta
+//   MC 26.1.1 -> 26.1.1.x 全是 beta
+// （Forge 当年跳过了 1.21.2，NeoForge 补了 beta 但未出正式版，历史遗留。）
+// 这些版本按「允许 beta」策略取最高版。
+//
+// 【版本号方案】
+//   MC 1.21.x  ->  21.<minor>.<build>          例：21.1.268 / 21.11.48
+//   MC 26.x    ->  26.<minor>.<patch>.<build>  例：26.3.0.119
+//   （26.x 是四段式，且每个 MC 补丁版本各有一支：
+//     MC 26.1 -> 26.1.0.x，MC 26.1.1 -> 26.1.1.x，MC 26.1.2 -> 26.1.2.x）
 // ============================================================
 
 ext.fabricLoader = '0.20.1'
 
-// MC 版本 -> [fabric-api, NeoForge 版本前缀候选, Java 版本, family]
+// MC 版本 -> [fabric-api, NeoForge 版本号, Java 版本, family]
 ext.mcTable = [
-    '1.21.1' : ['0.116.19+1.21.1', ['21.1.'], 21, 'mc121'],
-    '1.21.2' : ['0.106.1+1.21.2',  ['21.2.'], 21, 'mc121'],
-    '1.21.3' : ['0.114.1+1.21.3',  ['21.3.'], 21, 'mc121'],
-    '1.21.4' : ['0.119.4+1.21.4',  ['21.4.'], 21, 'mc121'],
-    '1.21.5' : ['0.128.2+1.21.5',  ['21.5.'], 21, 'mc121'],
-    '1.21.6' : ['0.128.2+1.21.6',  ['21.6.'], 21, 'mc121'],
-    '1.21.7' : ['0.129.0+1.21.7',  ['21.7.'], 21, 'mc121'],
-    '1.21.8' : ['0.136.1+1.21.8',  ['21.8.'], 21, 'mc121'],
-    '1.21.9' : ['0.134.1+1.21.9',  ['21.9.'], 21, 'mc121'],
-    '1.21.10': ['0.138.4+1.21.10', ['21.10.'], 21, 'mc121'],
-    '1.21.11': ['0.141.7+1.21.11', ['21.11.'], 21, 'mc121'],
-    '26.1'  : ['0.145.1+26.1',    ['26.1.0.'], 25, 'mc26'],
-    '26.1.1': ['0.145.4+26.1.1',  ['26.1.1.'], 25, 'mc26'],
-    '26.1.2': ['0.155.4+26.1.2',  ['26.1.2.'], 25, 'mc26'],
-    '26.2'  : ['0.161.1+26.2',    ['26.2.0.'], 25, 'mc26'],
-    '26.3'  : ['0.169.0+26.3',    ['26.3.0.'], 25, 'mc26'],
+    '1.21.1' : ['0.116.19+1.21.1', '21.1.268',        21, 'mc121'],
+    '1.21.2' : ['0.106.1+1.21.2',  '21.2.1-beta',     21, 'mc121'],
+    '1.21.3' : ['0.114.1+1.21.3',  '21.3.100',        21, 'mc121'],
+    '1.21.4' : ['0.119.4+1.21.4',  '21.4.161',        21, 'mc121'],
+    '1.21.5' : ['0.128.2+1.21.5',  '21.5.101',        21, 'mc121'],
+    '1.21.6' : ['0.128.2+1.21.6',  '21.6.20-beta',    21, 'mc121'],
+    '1.21.7' : ['0.129.0+1.21.7',  '21.7.25-beta',    21, 'mc121'],
+    '1.21.8' : ['0.136.1+1.21.8',  '21.8.57',         21, 'mc121'],
+    '1.21.9' : ['0.134.1+1.21.9',  '21.9.16-beta',    21, 'mc121'],
+    '1.21.10': ['0.138.4+1.21.10', '21.10.64',        21, 'mc121'],
+    '1.21.11': ['0.141.7+1.21.11', '21.11.48',        21, 'mc121'],
+    '26.1'  : ['0.145.1+26.1',    '26.1.0.19-beta',  25, 'mc26'],
+    '26.1.1': ['0.145.4+26.1.1',  '26.1.1.15-beta',  25, 'mc26'],
+    '26.1.2': ['0.155.4+26.1.2',  '26.1.2.130',      25, 'mc26'],
+    '26.2'  : ['0.161.1+26.2',    '26.2.0.95',       25, 'mc26'],
+    '26.3'  : ['0.169.0+26.3',    '26.3.0.119',      25, 'mc26'],
 ]
 
 ext.mcVersions = ext.mcTable.keySet().toList()
 
-ext.fabricApiFor = { String mc ->
-    def row = ext.mcTable[mc]
-    return row == null ? null : row[0]
-}
-
-ext.neoPrefixesFor = { String mc ->
-    def row = ext.mcTable[mc]
-    return row == null ? null : row[1]
-}
-
-ext.javaFor = { String mc ->
-    def row = ext.mcTable[mc]
-    return row == null ? 21 : row[2]
-}
-
-ext.familyFor = { String mc ->
-    def row = ext.mcTable[mc]
-    return row == null ? 'mc121' : row[3]
-}
-
-/**
- * 解析 NeoForge 的具体版本号：从官方 maven-metadata 里挑前缀匹配的最高稳定版。
- *
- * <p>拉不到就抛异常，不静默退回动态版本 —— 动态版本会让每次 CI 解析到不同结果，
- * 不可复现，宁可失败得清楚。失败时把同代候选版本一并打出来，方便对着改前缀表。</p>
- */
-ext.resolveNeoForgeVersion = { String mc ->
-    def prefixes = ext.neoPrefixesFor(mc)
-    if (prefixes == null) {
-        throw new GradleException('未知 MC 版本: ' + mc)
-    }
-    def url = 'https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml'
-    def versions = []
-    try {
-        def conn = new URL(url).openConnection()
-        conn.connectTimeout = 20000
-        conn.readTimeout = 60000
-        conn.setRequestProperty('User-Agent', 'M1B-PerfScope-build')
-        versions = new XmlSlurper().parse(conn.inputStream).versioning.versions.version.collect { it.text() }
-    } catch (Throwable t) {
-        throw new GradleException(
-            '无法拉取 NeoForge maven-metadata（' + t.getClass().getSimpleName() + '）: ' + url)
-    }
-    def stable = versions.findAll { v ->
-        !v.contains('-') && !v.contains('beta') && !v.contains('rc') && !v.contains('alpha')
-    }
-    def chosen = null
-    def usedPrefix = null
-    // 版本号 -> 可比较的整数数组（'21.1.209' -> [21,1,209]）
-    def vkey = { String v ->
-        v.tokenize('.').collect { q -> q.isInteger() ? q.toInteger() : 0 }
-    }
-    // 逐段比较，长度不同按 0 补齐（'26.3.0.5' vs '26.3.0.76'）
-    def vcmp = { List a, List b ->
-        int n = Math.max(a.size(), b.size())
-        for (int i = 0; i < n; i++) {
-            int x = i < a.size() ? a[i] : 0
-            int y = i < b.size() ? b[i] : 0
-            if (x != y) {
-                return x <=> y
-            }
-        }
-        return 0
-    }
-    prefixes.each { pfx ->
-        if (chosen != null) {
-            return
-        }
-        def hits = stable.findAll { it.startsWith(pfx) }
-        if (!hits.isEmpty()) {
-            // 不用 max{...}：Groovy 会把闭包当比较器（两参），返回 List 无法比较，
-            // 报 "Cannot compare java.util.ArrayList"。这里显式遍历取最大。
-            String best = null
-            List bestKey = null
-            for (String h : hits) {
-                List k = vkey(h)
-                if (bestKey == null || vcmp(k, bestKey) > 0) {
-                    best = h
-                    bestKey = k
-                }
-            }
-            chosen = best
-            usedPrefix = pfx
-        }
-    }
-    if (chosen == null) {
-        def base = prefixes[0].split('\\.').take(2).join('.')
-        def near = stable.findAll { it.startsWith(base) }.take(30)
-        throw new GradleException(
-            'NeoForge 没有匹配任何候选前缀 ' + prefixes.join(' / ') + ' 的版本。\n' +
-            '同前缀候选: ' + (near.join(', ') ?: '(无)') + '\n' +
-            '全部稳定版本数: ' + stable.size())
-    }
-    logger.lifecycle('[neoforge] ' + mc + ' -> ' + chosen + '  (前缀 ' + usedPrefix + ')')
-    return chosen
+// 该 MC 版本的 NeoForge 是否只有 beta 可用（没有正式版）
+ext.neoForgeHasStable = { String mc ->
+    def v = ext.mcTable[mc][1]
+    return !(v.contains('-'))
 }
