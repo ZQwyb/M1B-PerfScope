@@ -63,7 +63,34 @@ ModDevGradle 版本也随 MC 版本变化（照抄 NeoForge 官方各发布分�
 
 全部版本号写死在 gradle/versions.gradle，不在构建时联网解析，动态解析不可复现。
 
+## 两个把全矩阵打挂的坑（都实测踩过）
+
+### 1. Loom 1.19 的 access widener 只认 official 命名空间
+
+fabric-api 的各子模块带 access widener，写的是 intermediary 命名空间。
+Loom 1.19 处理时直接报：
+
+    Expected official namespace for access widener entry, found: intermediary
+    in mod: fabric-biome-api-v1
+
+Mojang 官方映射和 yarn 都躲不掉（两种都试过，同样报错）。
+新版 fabric-api 也不再单独发布子模块（fabric-lifecycle-events-v1 只剩 4.1.x 老版本），
+所以没法只依赖需要的那个模块。
+
+**结论：Fabric 侧不依赖 fabric-api，只依赖 fabric-loader。**
+本模组访问 MC 全靠反射 + 自带 1 Hz 采样线程，onTick 本来就是空实现，去掉零损失。
+
+### 2. ModDevGradle 不能太老
+
+2.0.48-beta 这类老 MDG 依赖已经下线的 gradle-idea-ext 插件，在 Gradle 9 下解析失败：
+
+    Could not resolve gradle.plugin.org.jetbrains.gradle.plugin.idea-ext:
+    gradle-idea-ext:1.1.8
+
+**结论：1.21.2 及以后统一用 MDG 2.0.124**（1.21.11 实测通过）；1.21.1 用 2.0.115（实测通过）。
+
 ## CI
+
 
 | workflow | 触发 | 内容 |
 |---|---|---|
