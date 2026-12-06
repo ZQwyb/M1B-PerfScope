@@ -43,11 +43,16 @@ mc/src/family121 仅 1.21.1 ~ 1.21.11（混淆，需要 mixin refmap）
 mc/src/family26  仅 26.1 ~ 26.3（游戏已去混淆，不需要 refmap）
 loader/fabric    加载器入口 + fabric.mod.json
 loader/neoforge  加载器入口 + META-INF/neoforge.mods.toml
-gradle/          版本矩阵表 + 单组合构建模板
+gradle/          版本矩阵表 + 依赖解析
 ```
 
-所有组合共用同一份业务代码：`settings.gradle` 从 `gradle/versions.gradle`
-的矩阵表动态生成 (MC版本 × 加载器) 子项目，每个子项目只叠加自己需要的源目录。
+所有组合共用同一份业务代码，构建方式是**单工程 + 参数化**：
+
+    ./gradlew build -PmcVersion=26.3   -Pplatform=fabric
+    ./gradlew build -PmcVersion=1.21.1 -Pplatform=neoforge
+
+之所以不开 32 个子项目：**Loom 把 minecraft 依赖绑在 Gradle build 级别**，
+一个 build 里编不了多个 MC 版本。所以由 CI 矩阵逐格调用，源码目录按 family/加载器叠加。
 
 加载器只有 **Fabric** 与 **NeoForge**。Forge 不做 —— 这样 1.21.2 没有 Forge
 也不影响它照常支持。
@@ -59,14 +64,12 @@ gradle/          版本矩阵表 + 单组合构建模板
 需要 JDK 21（1.21.x）或 JDK 25（26.x）以及 Gradle Wrapper。
 
 ```bash
-# 只构建一个组合（Phase 0 用）
-./gradlew :mc-26.3-fabric:build
+# 构建一个组合（Phase 0 用）
+./gradlew build -PmcVersion=26.3 -Pplatform=fabric
 
-# 构建全部组合
-./gradlew build
-
-# 列出所有会被构建的组合
-./gradlew projects
+# 全部 32 个组合由 CI 矩阵逐格构建：
+#   .github/workflows/build.yml       6 格快速回归（push / PR）
+#   .github/workflows/build-full.yml  32 格全矩阵（手动 / 每周）
 ```
 
 工具链：1.21.x 需要 JDK 21，26.x 需要 JDK 25。
