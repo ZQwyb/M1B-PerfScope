@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "${mod_id}",
+  "version": "${mod_version}",
+  "name": "${mod_name}",
+  "description": "Client-side Minecraft performance telemetry: CPU / GPU / frame time / chunk-generation profiling, opt-in upload to your own collector.",
+  "authors": ["ZQ-斩情"],
+  "contact": {},
+  "license": "${mod_license}",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.zqwyb.perfscope.fabric.PerfScopeFabricClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "${mc_version}",
+    "java": ">=${java_version}"
+  }
+}

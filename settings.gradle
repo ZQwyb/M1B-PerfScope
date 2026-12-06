@@ -1,0 +1,51 @@
+pluginManagement {
+    repositories {
+        maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
+        maven { name = 'Architectury'; url = 'https://maven.architectury.dev/' }
+        maven { name = 'NeoForged'; url = 'https://maven.neoforged.net/releases/' }
+        maven { name = 'MinecraftForge'; url = 'https://maven.minecraftforge.net/' }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+rootProject.name = 'M1B-PerfScope'
+
+apply from: 'gradle/versions.gradle'
+
+// ------------------------------------------------------------
+// 动态生成 (MC版本 × 加载器) 组合的子项目。
+// 缺依赖的组合自动跳过（例如 1.21.2 没有 Forge）。
+// ------------------------------------------------------------
+ext.platforms = ['fabric', 'forge', 'neoforge']
+
+// 只构建指定组合：-PmcVersion=26.3 -Pplatform=fabric
+def onlyMc = project.findProperty('mcVersion') ?: null
+def onlyPlatform = project.findProperty('platform') ?: null
+
+ext.versions.each { mc, info ->
+    ext.platforms.each { p ->
+        if (onlyMc && mc != onlyMc) return
+        if (onlyPlatform && p != onlyPlatform) return
+        def dep = ext.depVersion(mc, p)
+        if (dep == null) {
+            logger.lifecycle("[matrix] skip ${mc} + ${p}（该组合无对应版本）")
+            return
+        }
+        def name = "mc-${mc}-${p}"
+        include name
+        project(":${name}") {
+            apply from: rootProject.file('gradle/platform.gradle')
+            ext.mcVersion = mc
+            ext.platform = p
+            ext.family = info.family
+            ext.javaVersion = info.java
+            ext.fabricApi = info.fabricApi
+            ext.forgeVersion = info.forge
+            ext.neoforgeVersion = info.neoforge
+            ext.fabricLoader = rootProject.ext.fabricLoader
+            ext.modId = rootProject.findProperty('mod_id') ?: 'm1b-perfscope'
+            ext.modName = rootProject.findProperty('mod_name') ?: 'M1B-PerfScope'
+        }
+    }
+}

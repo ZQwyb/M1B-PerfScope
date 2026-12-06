@@ -1,0 +1,46 @@
+// ============================================================
+// 版本矩阵表：每个 MC 版本对应三家的具体版本号 + Java 版本 + family
+// 数据来源（2026-12-06 实测）：
+//   fabricApi / forge  = 各官方 maven 实测解析
+//   neoforge(mc26)    = GitHub refs 前缀查询实测
+//   neoforge(mc121)   = 仅实测到 tag 前缀存在（21.1 / 21.2 / ... / 21.11），
+//                       具体补丁号按 NeoForge 命名规律推定，**首次 CI 构建时需核对**
+// ============================================================
+
+ext.versions = [
+    // ---- family121：1.21.1 ~ 1.21.11，混淆，需要 refmap，Java 21 ----
+    '1.21.1' : [family: 'mc121', java: 21, fabricApi: '0.116.19+1.21.1', forge: '1.21.1-52.1.21', neoforge: '21.1.209' // TODO 核对],
+    '1.21.2' : [family: 'mc121', java: 21, fabricApi: '0.106.1+1.21.2',  forge: null,                 neoforge: '21.2.34' // TODO 核对],
+    '1.21.3' : [family: 'mc121', java: 21, fabricApi: '0.114.1+1.21.3',  forge: '1.21.3-53.1.16',  neoforge: '21.3.87' // TODO 核对],
+    '1.21.4' : [family: 'mc121', java: 21, fabricApi: '0.119.4+1.21.4',  forge: '1.21.4-54.1.22',  neoforge: '21.4.219' // TODO 核对],
+    '1.21.5' : [family: 'mc121', java: 21, fabricApi: '0.128.2+1.21.5',  forge: '1.21.5-55.0.18',  neoforge: '21.5.90' // TODO 核对],
+    '1.21.6' : [family: 'mc121', java: 21, fabricApi: '0.128.2+1.21.6',  forge: '1.21.6-56.0.9',   neoforge: '21.6.30' // TODO 核对],
+    '1.21.7' : [family: 'mc121', java: 21, fabricApi: '0.129.0+1.21.7',  forge: '1.21.7-57.0.3',   neoforge: '21.7.28' // TODO 核对],
+    '1.21.8' : [family: 'mc121', java: 21, fabricApi: '0.136.1+1.21.8',  forge: '1.21.8-58.1.26',  neoforge: '21.8.52' // TODO 核对],
+    '1.21.9' : [family: 'mc121', java: 21, fabricApi: '0.134.1+1.21.9',  forge: '1.21.9-59.0.5',   neoforge: '21.9.9' // TODO 核对],
+    '1.21.10': [family: 'mc121', java: 21, fabricApi: '0.138.4+1.21.10', forge: '1.21.10-60.1.18',neoforge: '21.10.38' // TODO 核对],
+    '1.21.11': [family: 'mc121', java: 21, fabricApi: '0.141.7+1.21.11', forge: '1.21.11-61.2.5',  neoforge: '21.11.19' // TODO 核对],
+
+    // ---- family26：26.1 ~ 26.3，游戏已去混淆，不需要 refmap，Java 25 ----
+    '26.1'  : [family: 'mc26',  java: 25, fabricApi: '0.145.1+26.1',   forge: '26.1-62.0.9',    neoforge: '26.1.2'],
+    '26.1.1': [family: 'mc26',  java: 25, fabricApi: '0.145.4+26.1.1', forge: '26.1.1-63.0.2',  neoforge: '26.1.2'],
+    '26.1.2': [family: 'mc26',  java: 25, fabricApi: '0.155.4+26.1.2', forge: '26.1.2-64.1.6',  neoforge: '26.1.2'],
+    '26.2'  : [family: 'mc26',  java: 25, fabricApi: '0.161.1+26.2',   forge: '26.2-65.1.6',    neoforge: '26.2.0'],
+    '26.3'  : [family: 'mc26',  java: 25, fabricApi: '0.169.0+26.3',   forge: '26.3-66.1.9',    neoforge: '26.3.0'],
+]
+
+ext.fabricLoader = '0.20.1'
+ext.loomVersion = '1.17.495'
+ext.architecturyPluginVersion = '3.4.138'
+
+/** 取某版本某加载器的依赖版本；不适用返回 null。 */
+ext.depVersion = { String mc, String platform ->
+    def info = ext.versions[mc]
+    if (info == null) return null
+    switch (platform) {
+        case 'fabric':   return info.fabricApi
+        case 'forge':    return info.forge
+        case 'neoforge': return info.neoforge
+        default: return null
+    }
+}

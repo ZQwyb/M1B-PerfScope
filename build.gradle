@@ -1,0 +1,29 @@
+// ============================================================
+// M1B-PerfScope 根构建
+// 多版本（1.21.1 ~ 26.3） × 多加载器（Fabric / Forge / NeoForge）
+// ============================================================
+
+plugins {
+    id 'java'
+}
+
+allprojects {
+    group = project.findProperty('mod_group') ?: 'com.zqwyb.perfscope'
+    version = project.findProperty('mod_version') ?: '0.1.0'
+}
+
+subprojects {
+    apply plugin: 'java'
+
+    java {
+        withSourcesJar()
+    }
+
+    repositories {
+        mavenCentral()
+        maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
+        maven { name = 'Architectury'; url = 'https://maven.architectury.dev/' }
+        maven { name = 'NeoForged'; url = 'https://maven.neoforged.net/releases/' }
+        maven { name = 'MinecraftForge'; url = 'https://maven.minecraftforge.net/' }
+    }
+}
