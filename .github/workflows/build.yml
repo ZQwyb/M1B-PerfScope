@@ -27,6 +27,8 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
+      # 32 格同时打 Maven Central 会收到 429 Too Many Requests，限制并发
+      max-parallel: 6
       matrix:
         mc:
           - '1.21.1'

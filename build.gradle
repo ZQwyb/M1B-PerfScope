@@ -16,6 +16,10 @@ buildscript {
     repositories {
         maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
         maven { name = 'NeoForged'; url = 'https://maven.neoforged.net/releases/' }
+        // Maven Central 的 Google GCS 官方镜像：
+        // repo.maven.apache.org 在 CI 32 格并发下会返回 429 Too Many Requests，
+        // 而 MC 依赖的 parent POM 又必须从 Central 取，镜像放在最前面避免被限流。
+        maven { name = 'CentralMirror'; url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
         mavenCentral()
         gradlePluginPortal()
     }
@@ -93,6 +97,9 @@ sourceSets {
 }
 
 repositories {
+    // Central 镜像放最前：MC 依赖的 parent POM 必须从 Central 取，
+    // 而 repo.maven.apache.org 在并发构建下会 429（Too Many Requests）。
+    maven { name = 'CentralMirror'; url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
     mavenCentral()
     maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
     maven { name = 'NeoForged'; url = 'https://maven.neoforged.net/releases/' }
