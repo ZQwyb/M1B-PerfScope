@@ -9,13 +9,19 @@ pluginManagement {
     }
 }
 
+plugins {
+    // 工具链自动下载：1.21.x 需要 JDK 21，26.x 需要 JDK 25，CI 里不必手动装两套
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '0.9.0'
+}
+
 rootProject.name = 'M1B-PerfScope'
 
 apply from: 'gradle/versions.gradle'
 
 // ------------------------------------------------------------
 // 动态生成 (MC版本 × 加载器) 组合的子项目。
-// 缺依赖的组合自动跳过（例如 1.21.2 没有 Forge）。
+//
+// 规则：三个加载器必须齐备，缺一个就整版不做（不做「部分加载器」的版本）。
 // ------------------------------------------------------------
 ext.platforms = ['fabric', 'forge', 'neoforge']
 
@@ -24,14 +30,16 @@ def onlyMc = project.findProperty('mcVersion') ?: null
 def onlyPlatform = project.findProperty('platform') ?: null
 
 ext.versions.each { mc, info ->
+    // 三个加载器必须都有对应版本
+    def missing = ext.platforms.findAll { p -> ext.depVersion(mc, p) == null }
+    if (!missing.isEmpty()) {
+        logger.lifecycle("[matrix] skip ${mc} —— 缺 ${missing.join('/')}（该版本整版不做）")
+        return
+    }
+    if (onlyMc && mc != onlyMc) return
+    if (onlyPlatform && onlyPlatform != onlyPlatform) return
+
     ext.platforms.each { p ->
-        if (onlyMc && mc != onlyMc) return
-        if (onlyPlatform && p != onlyPlatform) return
-        def dep = ext.depVersion(mc, p)
-        if (dep == null) {
-            logger.lifecycle("[matrix] skip ${mc} + ${p}（该组合无对应版本）")
-            return
-        }
         def name = "mc-${mc}-${p}"
         include name
         project(":${name}") {
@@ -42,9 +50,9 @@ ext.versions.each { mc, info ->
             ext.javaVersion = info.java
             ext.fabricApi = info.fabricApi
             ext.forgeVersion = info.forge
-            ext.neoforgeVersion = info.neoforge
+            ext.neoforgeVersion = (p == 'neoforge') ? rootProject.ext.resolveNeoForge(info.neoPrefix) : null
             ext.fabricLoader = rootProject.ext.fabricLoader
-            ext.modId = rootProject.findProperty('mod_id') ?: 'm1b-perfscope'
+            ext.modId = rootProject.findProperty('mod_id') ?: 'm1b_perfscope'
             ext.modName = rootProject.findProperty('mod_name') ?: 'M1B-PerfScope'
         }
     }

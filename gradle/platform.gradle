@@ -47,6 +47,7 @@ dependencies {
     } else if (platform == 'forge') {
         modImplementation "net.minecraftforge:forge:${forgeVersion}"
     } else if (platform == 'neoforge') {
+        // neoforgeVersion 在设置阶段已由 resolveNeoForge() 解析成具体版本号
         modImplementation "net.neoforged:neoforge:${neoforgeVersion}"
     }
 }
