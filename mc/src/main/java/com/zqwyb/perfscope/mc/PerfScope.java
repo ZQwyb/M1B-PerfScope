@@ -37,6 +37,8 @@ public final class PerfScope {
     private long lastCpuIdle;
     private long windowStart;
     private long lastBatchSent;
+    /** 上次记录的维度名（只在变化时记事件）。 */
+    private String lastDimension = "";
 
     private PerfScope() {
     }
@@ -157,10 +159,35 @@ public final class PerfScope {
         long used = rt.totalMemory() - rt.freeMemory();
         aggregator.series("jvm_heap_used_mb").add(used / 1048576.0);
 
-        // FPS（反射取 MC 的实时值）
-        int fps = McBridge.fps();
-        if (fps > 0) {
-            aggregator.series("fps").add(fps);
+        // ---- MC 专属指标（受 collectMcMetrics 开关控制）----
+        if (config.collectMcMetrics) {
+            int fps = McBridge.fps();
+            if (fps > 0) {
+                aggregator.series("fps").add(fps);
+            }
+
+            double frameMs = McBridge.frameMs();
+            if (frameMs > 0) {
+                aggregator.series("frame_ms").add(frameMs);
+            }
+
+            int chunks = McBridge.chunksLoaded();
+            if (chunks >= 0) {
+                aggregator.series("chunks_loaded").add(chunks);
+            }
+
+            int entities = McBridge.entitiesLoaded();
+            if (entities >= 0) {
+                aggregator.series("entities_loaded").add(entities);
+            }
+
+            // 维度是低频信息，只在变化时记一个事件（不是每秒一条）
+            String dim = McBridge.dimension();
+            if (!dim.isEmpty() && !dim.equals(lastDimension)) {
+                lastDimension = dim;
+                aggregator.addEvent(System.currentTimeMillis(), "dimension", 0.0,
+                        Map.of("dim", dim));
+            }
         }
     }
 

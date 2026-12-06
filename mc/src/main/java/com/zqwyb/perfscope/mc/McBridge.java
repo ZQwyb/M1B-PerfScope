@@ -16,6 +16,10 @@ import java.lang.reflect.Method;
  *
  * <p>实测记录：1.21.x 全系有 {@code client.gui.GuiGraphics}，无 {@code DrawContext}；
  * 26.3 两者都没有（渲染 API 已重构）。所以 1.21.x 与 26.x 的 HUD 实现必须分开。</p>
+ *
+ * <p>取值都走 {@link #member}：MC 里同一个概念在不同版本可能是**字段**也可能是**方法**
+ * （比如 {@code Minecraft.level} 是 public 字段，而 {@code Minecraft.options} 是字段、
+ * {@code Level.chunkSource} 也是字段）。只试方法的话，反射会静默失败、指标永远是默认值。</p>
  */
 public final class McBridge {
 
@@ -25,6 +29,23 @@ public final class McBridge {
     private static Method cached;
     private static Object cachedInstance;
     private static boolean cachedResolved;
+
+    /** 取同名成员：先当字段取，取不到再当无参方法调。取不到返回 null。 */
+    public static Object member(Object target, String name) {
+        if (target == null) {
+            return null;
+        }
+        try {
+            return target.getClass().getField(name).get(target);
+        } catch (Throwable ignored) {
+            // 不是字段，退回同名方法
+        }
+        try {
+            return target.getClass().getMethod(name).invoke(target);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
 
     /** 拿 Minecraft.getInstance()（返回 null 表示失败）。 */
     public static Object minecraft() {
@@ -59,6 +80,18 @@ public final class McBridge {
         }
     }
 
+    /**
+     * 帧时间（毫秒）。
+     *
+     * <p>由 FPS 推算：{@code 1000 / fps}。MC 自己的帧时间字段各版本叫法不一、
+     * 且单位不统一（有的纳秒有的毫秒），推算更稳。</p>
+     *
+     * @return 取不到返回 -1
+     */
+    public static double frameMs() {
+        int f = fps();
+        return f > 0 ? 1000.0 / f : -1;
+    }
     /** 当前维度名（取不到返回空串）。 */
     public static String dimension() {
         Object mc = minecraft();
@@ -66,13 +99,15 @@ public final class McBridge {
             return "";
         }
         try {
-            Object level = mc.getClass().getMethod("level").invoke(mc);
+            Object level = member(mc, "level");
             if (level == null) {
                 return "";
             }
-            Object dim = level.getClass().getMethod("dimension").invoke(level);
-            Method loc = dim.getClass().getMethod("location");
-            Object v = loc.invoke(dim);
+            Object dim = member(level, "dimension");
+            if (dim == null) {
+                return "";
+            }
+            Object v = member(dim, "location");
             return v == null ? "" : String.valueOf(v);
         } catch (Throwable t) {
             return "";
@@ -86,18 +121,71 @@ public final class McBridge {
             return -1;
         }
         try {
-            Object options = mc.getClass().getField("options").get(mc);
+            Object options = member(mc, "options");
             if (options == null) {
                 return -1;
             }
-            Method m = options.getClass().getMethod("getEffectiveRenderDistance");
-            Object v = m.invoke(options);
+            Object v = member(options, "renderDistance");
             return v instanceof Number n ? n.intValue() : -1;
         } catch (Throwable t) {
             return -1;
         }
     }
 
+    /**
+     * 已加载区块数（取不到返回 -1）。
+     *
+     * <p>这是「世界有多大、内存吃在哪」的直指标，也是判断
+     * 「渲染距离设多大才划算」的关键数据。</p>
+     */
+    public static int chunksLoaded() {
+        Object mc = minecraft();
+        if (mc == null) {
+            return -1;
+        }
+        try {
+            Object level = member(mc, "level");
+            if (level == null) {
+                return -1;
+            }
+            Object cache = member(level, "chunkSource");
+            if (cache == null) {
+                return -1;
+            }
+            Object v = member(cache, "getLoadedChunksCount");
+            if (v instanceof Number n) {
+                return n.intValue();
+            }
+            return -1;
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
+    /** 已加载实体数（取不到返回 -1）。 */
+    public static int entitiesLoaded() {
+        Object mc = minecraft();
+        if (mc == null) {
+            return -1;
+        }
+        try {
+            Object level = member(mc, "level");
+            if (level == null) {
+                return -1;
+            }
+            Object v = member(level, "entitiesForRendering");
+            if (v instanceof Number n) {
+                return n.intValue();
+            }
+            Object ents = member(level, "getEntities");
+            if (ents instanceof java.util.Collection<?> c) {
+                return c.size();
+            }
+            return -1;
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
     /** 屏幕分辨率（取不到返回 null）。 */
     public static int[] screenSize() {
         Object mc = minecraft();
@@ -105,14 +193,12 @@ public final class McBridge {
             return null;
         }
         try {
-            Object win = mc.getClass().getMethod("getWindow").invoke(mc);
+            Object win = member(mc, "getWindow");
             if (win == null) {
                 return null;
             }
-            Method w = win.getClass().getMethod("getWidth");
-            Method h = win.getClass().getMethod("getHeight");
-            Object wv = w.invoke(win);
-            Object hv = h.invoke(win);
+            Object wv = member(win, "getWidth");
+            Object hv = member(win, "getHeight");
             if (wv instanceof Number wn && hv instanceof Number hn) {
                 return new int[] {wn.intValue(), hn.intValue()};
             }
@@ -129,11 +215,11 @@ public final class McBridge {
             return false;
         }
         try {
-            Object opts = mc.getClass().getField("options").get(mc);
+            Object opts = member(mc, "options");
             if (opts == null) {
                 return false;
             }
-            Object shaders = opts.getClass().getField("shaderPack").get(opts);
+            Object shaders = member(opts, "shaderPack");
             return shaders != null;
         } catch (Throwable t) {
             return false;

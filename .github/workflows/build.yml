@@ -55,6 +55,9 @@ jobs:
           mkdir -p /tmp/coreout
           javac -nowarn -d /tmp/coreout $(find core/src/main/java core/src/test/java -name '*.java')
           java -cp /tmp/coreout com.zqwyb.perfscope.core.CoreSelfTest
+          # mc 模块也是纯反射（零 MC 导入），同样可以本地编译并验证安全降级
+          javac -nowarn -d /tmp/coreout $(find mc/src/main/java mc/src/test/java -name '*.java')
+          java -cp /tmp/coreout com.zqwyb.perfscope.mc.McSelfTest
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
