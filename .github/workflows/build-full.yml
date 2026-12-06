@@ -56,9 +56,15 @@ jobs:
           - '26.1.2'
           - '26.2'
           - '26.3'
+          - '26.4'
         platform:
           - fabric
           - neoforge
+
+        exclude:
+          # MC 26.4 目前只有 Fabric 版（NeoForge 尚未发布）
+          - mc: '26.4'
+            platform: neoforge
     name: full ${{ matrix.mc }} / ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4

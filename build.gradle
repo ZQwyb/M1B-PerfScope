@@ -55,13 +55,21 @@ version = project.findProperty('mod_version') ?: '0.1.0'
 ext.mcVersion = (project.findProperty('mcVersion') ?: '26.3').toString()
 ext.platform = (project.findProperty('platform') ?: 'fabric').toString()
 
-if (!ext.mcTable.containsKey(ext.mcVersion)) {
+// 两个表：mcTable 是「两个加载器都有」的版本；
+// fabricOnlyTable 是「目前只有 Fabric」的版本（NeoForge 还没出）。
+def inMain = ext.mcTable.containsKey(ext.mcVersion)
+def inFabricOnly = ext.fabricOnlyTable.containsKey(ext.mcVersion)
+if (!inMain && !inFabricOnly) {
     throw new GradleException('未知 MC 版本: ' + ext.mcVersion
-            + '（可选: ' + ext.mcTable.keySet().join(', ') + '）')
+            + '（可选: ' + ext.mcVersions.join(', ') + '）')
 }
-def row = ext.mcTable[ext.mcVersion]
-ext.family = row[3]
-ext.javaVersion = row[2]
+if (inFabricOnly && ext.platform != 'fabric') {
+    throw new GradleException('MC ' + ext.mcVersion
+            + ' 目前只有 Fabric 版（NeoForge 尚未发布），该组合不存在')
+}
+def row = inMain ? ext.mcTable[ext.mcVersion] : ext.fabricOnlyTable[ext.mcVersion]
+ext.family = row[2]
+ext.javaVersion = row[1]
 ext.fabricApi = row[0]
 ext.fabricLoader = project.findProperty('fabric_loader_version') ?: '0.20.1'
 ext.neoforgeVersion = null

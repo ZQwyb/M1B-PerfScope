@@ -57,7 +57,13 @@ ext.mcTable = [
 '26.3'  : ['0.169.0+26.3',    '26.3.0.119',      25, 'family26'],
 ]
 
-ext.mcVersions = ext.mcTable.keySet().toList()
+// 只有 Fabric 的版本（NeoForge 还没出）：MC 26.4 已发布，fabric-api 有 0.169.1+26.4，
+// 而 NeoForge 的 maven 里还没有 26.4（最新只到 26.3.0.119）。
+ext.fabricOnlyTable = [
+'26.4'  : ['0.169.1+26.4',      25, 'family26'],
+]
+
+ext.mcVersions = (ext.mcTable.keySet() + ext.fabricOnlyTable.keySet()).toList()
 
 // 该 MC 版本的 NeoForge 是否只有 beta 可用（没有正式版）
 ext.neoForgeHasStable = { String mc ->
