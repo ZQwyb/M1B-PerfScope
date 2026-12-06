@@ -1,28 +1,145 @@
 // ============================================================
-// M1B-PerfScope 根构建
-// 多版本（1.21.1 ~ 26.3，16 个版本） × 多加载器（Fabric / NeoForge）
+// M1B-PerfScope —— 客户端性能遥测模组
+//
+// 【一个 Gradle build = 一个 (MC版本 × 加载器)】
+//
+// 原因：Loom 把 minecraft 依赖绑在 build 级别，一个 build 里编不了多个
+// MC 版本。所以不做 32 个子项目，改成由 CI 矩阵逐格调用：
+//
+//     ./gradlew build -PmcVersion=26.3   -Pplatform=fabric
+//     ./gradlew build -PmcVersion=1.21.1 -Pplatform=neoforge
+//
+// 源码是共享的（srcDirs 叠加），业务代码只有一份。
 // ============================================================
 
-plugins {
-    id 'java'
-}
-
-allprojects {
-    group = project.findProperty('mod_group') ?: 'com.zqwyb.perfscope'
-    version = project.findProperty('mod_version') ?: '0.1.0'
-}
-
-subprojects {
-    apply plugin: 'java'
-
-    java {
-        withSourcesJar()
-    }
-
+buildscript {
     repositories {
-        mavenCentral()
         maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
-        maven { name = 'Architectury'; url = 'https://maven.architectury.dev/' }
         maven { name = 'NeoForged'; url = 'https://maven.neoforged.net/releases/' }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+    dependencies {
+        // 只把本次要用的那一个插件放上 buildscript classpath，
+        // 免得 Loom 和 ModDevGradle 同时在 classpath 上互相干扰。
+        def p = gradle.startParameter.projectProperties['platform'] ?: 'fabric'
+        if (p == 'neoforge') {
+            classpath 'net.neoforged:moddev-gradle:2.0.149'
+        } else {
+            classpath 'net.fabricmc:fabric-loom:1.19-SNAPSHOT'
+        }
+    }
+}
+
+apply plugin: 'java'
+
+apply from: 'gradle/versions.gradle'
+
+group = project.findProperty('mod_group') ?: 'com.zqwyb.perfscope'
+version = project.findProperty('mod_version') ?: '0.1.0'
+
+// ---------------- 本次构建的目标组合 ----------------
+ext.mcVersion = (project.findProperty('mcVersion') ?: '26.3').toString()
+ext.platform = (project.findProperty('platform') ?: 'fabric').toString()
+
+if (!mcTable.containsKey(mcVersion)) {
+    throw new GradleException('未知 MC 版本: ' + mcVersion + '（可选: ' + mcTable.keySet().join(', ') + '）')
+}
+ext.family = familyFor(mcVersion)
+ext.javaVersion = javaFor(mcVersion)
+ext.fabricApi = fabricApiFor(mcVersion)
+ext.fabricLoader = project.findProperty('fabric_loader_version') ?: '0.20.1'
+ext.neoforgeVersion = null
+
+logger.lifecycle('[build] MC ' + mcVersion + ' / ' + platform + ' / family=' + family + ' / java=' + javaVersion)
+
+// ---------------- 共享源码：core + mc + family + loader ----------------
+sourceSets {
+    main {
+        java {
+            srcDirs = [
+                'core/src/main/java',
+                'mc/src/main/java',
+                "mc/src/${family}/java",
+                "loader/${platform}/src/main/java",
+            ]
+        }
+        resources {
+            srcDirs = ["loader/${platform}/src/main/resources"]
+        }
+    }
+}
+
+repositories {
+    mavenCentral()
+    maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
+    maven { name = 'NeoForged'; url = 'https://maven.neoforged.net/releases/' }
+}
+
+// ---------------- 依赖 ----------------
+if (platform == 'fabric') {
+    apply plugin: 'fabric-loom'
+
+    dependencies {
+        minecraft "com.mojang:minecraft:${mcVersion}"
+        if (family == 'mc121') {
+            // 1.21.x 仍是混淆版：需要 Mojang 官方映射 + 重映射到中间名
+            mappings loom.officialMojangMappings()
+            modImplementation "net.fabricmc:fabric-loader:${fabricLoader}"
+            modImplementation "net.fabricmc.fabric-api:fabric-api:${fabricApi}"
+        } else {
+            // 26.x 游戏已去混淆：不需要 mappings，也不需要重映射
+            implementation "net.fabricmc:fabric-loader:${fabricLoader}"
+            implementation "net.fabricmc.fabric-api:fabric-api:${fabricApi}"
+        }
+    }
+} else if (platform == 'neoforge') {
+    apply plugin: 'net.neoforged.moddev'
+
+    ext.neoforgeVersion = resolveNeoForgeVersion(mcVersion)
+
+    neoForge {
+        version = neoforgeVersion
+    }
+} else {
+    throw new GradleException('未知加载器: ' + platform + '（可选: fabric, neoforge）')
+}
+
+// ---------------- 工具链 ----------------
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(javaVersion as int)
+    }
+    withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = javaVersion as int
+}
+
+base {
+    // 产物名带上 MC 版本与加载器，避免 32 个 jar 互相覆盖
+    archivesName = "m1b-perfscope-${mcVersion}-${platform}"
+}
+
+// ---------------- 资源变量替换 ----------------
+processResources {
+    def props = [
+        mod_id         : project.findProperty('mod_id') ?: 'm1b_perfscope',
+        mod_name       : project.findProperty('mod_name') ?: 'M1B-PerfScope',
+        mod_version    : project.version.toString(),
+        mc_version     : mcVersion,
+        platform       : platform,
+        loader_version : platform == 'fabric' ? fabricLoader : (neoforgeVersion == null ? '1' : neoforgeVersion.split('\\.')[0]),
+        java_version   : javaVersion.toString(),
+        mod_license    : project.findProperty('mod_license') ?: 'MIT',
+    ]
+    inputs.properties props
+    filesMatching('fabric.mod.json') {
+        expand props
+    }
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand props
     }
 }

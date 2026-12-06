@@ -6,8 +6,16 @@ on:
   pull_request:
   workflow_dispatch:
 
+# ============================================================
+# 快速回归：3 个代表版本 × 2 个加载器 = 6 格
+#
+# 【构建模型】一个 Gradle build = 一个 (MC版本 × 加载器)。
+# Loom 把 minecraft 依赖绑在 build 级别，所以不能一个 build 编多个 MC 版本，
+# 只能由 CI 矩阵逐格调用：
+#     ./gradlew build -PmcVersion=<mc> -Pplatform=<platform>
+# ============================================================
+
 jobs:
-  # 快速回归：每个 family 抽代表性版本 + 三家加载器
   quick:
     runs-on: ubuntu-latest
     strategy:
@@ -24,7 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up JDK 25
+      - name: Set up JDK
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -34,7 +42,13 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build
-        run: ./gradlew :mc-${{ matrix.mc }}-${{ matrix.platform }}:build --no-daemon --console=plain
+        run: |
+          set -o pipefail
+          ./gradlew build \\
+            -PmcVersion=${{ matrix.mc }} \\
+            -Pplatform=${{ matrix.platform }} \\
+            --no-daemon --console=plain --stacktrace \\
+            2>&1 | tee build-${{ matrix.mc }}-${{ matrix.platform }}.log
         env:
           GRADLE_OPTS: -Xmx3G
 
@@ -42,7 +56,19 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: perfscope-${{ matrix.mc }}-${{ matrix.platform }}
-          path: |
-            mc-${{ matrix.mc }}-${{ matrix.platform }}/build/libs/*.jar
-            !mc-${{ matrix.mc }}-${{ matrix.platform }}/build/libs/*-sources.jar
+          path: build/libs/*.jar
           if-no-files-found: error
+
+      # 把失败日志推到 ci-logs 分支，方便没有 GitHub admin 权限时也能读到完整报错
+      - name: Publish failure log
+        if: failure()
+        run: |
+          mkdir -p ci-logs
+          cp build-${{ matrix.mc }}-${{ matrix.platform }}.log "ci-logs/${{ matrix.mc }}-${{ matrix.platform }}.log" || true
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@users.noreply.github.com"
+          git add ci-logs
+          git commit -m "ci log ${{ matrix.mc }} ${{ matrix.platform }}" || true
+          git push origin HEAD:refs/heads/ci-logs --force
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

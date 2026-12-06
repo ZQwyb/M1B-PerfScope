@@ -1,58 +1,15 @@
-plugins {
-    // 工具链自动下载：1.21.x 需要 JDK 21，26.x 需要 JDK 25，CI 里不必手动装两套
-    id 'org.gradle.toolchains.foojay-resolver-convention' version '0.9.0'
-}
-
 pluginManagement {
     repositories {
         maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
-        maven { name = 'Architectury'; url = 'https://maven.architectury.dev/' }
         maven { name = 'NeoForged'; url = 'https://maven.neoforged.net/releases/' }
         mavenCentral()
         gradlePluginPortal()
     }
 }
 
-rootProject.name = 'M1B-PerfScope'
-
-apply from: 'gradle/versions.gradle'
-
-// ------------------------------------------------------------
-// 动态生成 (MC版本 × 加载器) 组合的子项目。
-//
-// 加载器：Fabric + NeoForge（Forge 不做，先生 2026-12-06 定案）。
-// 规则：Fabric 与 NeoForge 必须都有对应版本，缺一才整版不做。
-// ------------------------------------------------------------
-ext.platforms = ['fabric', 'neoforge']
-
-// 只构建指定组合：-PmcVersion=26.3 -Pplatform=fabric
-def onlyMc = project.findProperty('mcVersion') ?: null
-def onlyPlatform = project.findProperty('platform') ?: null
-
-ext.versions.each { mc, info ->
-    // 两个加载器必须都有对应版本
-    def missing = ext.platforms.findAll { p -> ext.depVersion(mc, p) == null }
-    if (!missing.isEmpty()) {
-        logger.lifecycle("[matrix] skip ${mc} -- 缺 ${missing.join('/')}（该版本整版不做）")
-        return
-    }
-    if (onlyMc && mc != onlyMc) return
-    if (onlyPlatform && onlyPlatform != onlyPlatform) return
-
-    ext.platforms.each { p ->
-        def name = "mc-${mc}-${p}"
-        include name
-        project(":${name}") {
-            apply from: rootProject.file('gradle/platform.gradle')
-            ext.mcVersion = mc
-            ext.platform = p
-            ext.family = info.family
-            ext.javaVersion = info.java
-            ext.fabricApi = info.fabricApi
-            ext.neoforgeVersion = (p == 'neoforge') ? rootProject.ext.resolveNeoForge(info.neoPrefix) : null
-            ext.fabricLoader = rootProject.ext.fabricLoader
-            ext.modId = rootProject.findProperty('mod_id') ?: 'm1b_perfscope'
-            ext.modName = rootProject.findProperty('mod_name') ?: 'M1B-PerfScope'
-        }
-    }
+plugins {
+    // 工具链自动下载：1.21.x 需要 JDK 21，26.x 需要 JDK 25，CI 里不必手动装两套
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '0.10.0'
 }
+
+rootProject.name = 'M1B-PerfScope'

@@ -3,11 +3,20 @@ name: build-full
 on:
   workflow_dispatch:
   schedule:
-    # 每周一 03:10 UTC 全量跑一遍，抓依赖/上游变动
-    - cron: '10 3 * * 1'
+    # 每周一次全矩阵回归（周一 04:17 UTC）
+    - cron: '17 4 * * 1'
+
+# ============================================================
+# 全矩阵回归：16 个 MC 版本 × 2 个加载器 = 32 格
+#
+# 【构建模型】一个 Gradle build = 一个 (MC版本 × 加载器)。
+# Loom 把 minecraft 依赖绑在 build 级别，所以不能一个 build 编多个 MC 版本，
+# 只能由 CI 矩阵逐格调用：
+#     ./gradlew build -PmcVersion=<mc> -Pplatform=<platform>
+# ============================================================
 
 jobs:
-  build:
+  full:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -32,11 +41,11 @@ jobs:
         platform:
           - fabric
           - neoforge
-    name: ${{ matrix.mc }} / ${{ matrix.platform }}
+    name: full ${{ matrix.mc }} / ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up JDK 25
+      - name: Set up JDK
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -46,15 +55,33 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Build
-        run: ./gradlew :mc-${{ matrix.mc }}-${{ matrix.platform }}:build --no-daemon --console=plain
+        run: |
+          set -o pipefail
+          ./gradlew build \\
+            -PmcVersion=${{ matrix.mc }} \\
+            -Pplatform=${{ matrix.platform }} \\
+            --no-daemon --console=plain --stacktrace \\
+            2>&1 | tee build-${{ matrix.mc }}-${{ matrix.platform }}.log
         env:
           GRADLE_OPTS: -Xmx3G
 
       - name: Upload jar
         uses: actions/upload-artifact@v4
         with:
-          name: full-perfscope-${{ matrix.mc }}-${{ matrix.platform }}
-          path: |
-            mc-${{ matrix.mc }}-${{ matrix.platform }}/build/libs/*.jar
-            !mc-${{ matrix.mc }}-${{ matrix.platform }}/build/libs/*-sources.jar
+          name: perfscope-${{ matrix.mc }}-${{ matrix.platform }}
+          path: build/libs/*.jar
           if-no-files-found: error
+
+      # 把失败日志推到 ci-logs 分支，方便没有 GitHub admin 权限时也能读到完整报错
+      - name: Publish failure log
+        if: failure()
+        run: |
+          mkdir -p ci-logs
+          cp build-${{ matrix.mc }}-${{ matrix.platform }}.log "ci-logs/${{ matrix.mc }}-${{ matrix.platform }}.log" || true
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@users.noreply.github.com"
+          git add ci-logs
+          git commit -m "ci log ${{ matrix.mc }} ${{ matrix.platform }}" || true
+          git push origin HEAD:refs/heads/ci-logs --force
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

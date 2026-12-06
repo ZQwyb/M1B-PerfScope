@@ -1,83 +1,115 @@
 // ============================================================
-// 版本矩阵表
+// 版本矩阵表（MC 版本 -> 依赖与工具链）
 //
-// 加载器（2026-12-06 先生定案）：**Fabric + NeoForge 两个**，Forge 不做。
-// 因此「1.21.2 没有 Forge」不再是问题 —— 该版本照常支持 Fabric + NeoForge。
-// 规则：所有版本都必须同时支持 Fabric 与 NeoForge，缺一才整版不做。
+// 加载器：Fabric + NeoForge（Forge 不做，先生 2026-12-06 定案）
+// 版本：MC 1.21.1 ~ 26.3 共 16 个
+//
+// 【关键约束】Loom 把 minecraft 依赖绑在 build 级别，一个 Gradle build 里
+// 编不了多个 MC 版本。所以不做 32 个子项目，改成：
+//   一次构建 = 一个 (MC版本 × 加载器)，由 CI 矩阵用
+//   -PmcVersion / -Pplatform 分别驱动。源码共享，业务代码只有一份。
+//
+// 【NeoForge 版本号方案】
+//   MC 1.21.1  -> 21.1.x    MC 1.21.11 -> 21.11.x
+//   MC 26.1    -> 26.1.0.x  MC 26.1.1  -> 26.1.1.x
+//   MC 26.1.2  -> 26.1.2.x  MC 26.2    -> 26.2.0.x
+//   MC 26.3    -> 26.3.0.x
+// 26.x 的方案尚未在真机核对过，所以每个版本给一组候选前缀，
+// 取第一个能匹配到版本的（并把实际选中的打出来），CI 日志可核对。
 //
 // 数据来源（2026-12-06 实测）：
 //   fabricApi = maven.fabricmc.net fabric-api maven-metadata 逐版本解析
-//   neoforge  = 构建时从 maven.neoforged.net 自动解析（见 resolveNeoForge）
-//               本机 DNS 被污染无法访问，故不在此处硬编码具体补丁号
+//   neoforge  = 构建时从 maven.neoforged.net 的 maven-metadata 动态解析
+//               （本机 DNS 被污染拿不到补丁号，CI 环境网络正常）
 // ============================================================
 
-ext.versions = [
-    // ---- family121：1.21.1 ~ 1.21.11，混淆，需要 mixin refmap，Java 21 ----
-    '1.21.1' : [family: 'mc121', java: 21, fabricApi: '0.116.19+1.21.1', neoPrefix: '21.1.'],
-    '1.21.2' : [family: 'mc121', java: 21, fabricApi: '0.106.1+1.21.2',  neoPrefix: '21.2.'],
-    '1.21.3' : [family: 'mc121', java: 21, fabricApi: '0.114.1+1.21.3',  neoPrefix: '21.3.'],
-    '1.21.4' : [family: 'mc121', java: 21, fabricApi: '0.119.4+1.21.4',  neoPrefix: '21.4.'],
-    '1.21.5' : [family: 'mc121', java: 21, fabricApi: '0.128.2+1.21.5',  neoPrefix: '21.5.'],
-    '1.21.6' : [family: 'mc121', java: 21, fabricApi: '0.128.2+1.21.6',  neoPrefix: '21.6.'],
-    '1.21.7' : [family: 'mc121', java: 21, fabricApi: '0.129.0+1.21.7',  neoPrefix: '21.7.'],
-    '1.21.8' : [family: 'mc121', java: 21, fabricApi: '0.136.1+1.21.8',  neoPrefix: '21.8.'],
-    '1.21.9' : [family: 'mc121', java: 21, fabricApi: '0.134.1+1.21.9',  neoPrefix: '21.9.'],
-    '1.21.10': [family: 'mc121', java: 21, fabricApi: '0.138.4+1.21.10', neoPrefix: '21.10.'],
-    '1.21.11': [family: 'mc121', java: 21, fabricApi: '0.141.7+1.21.11', neoPrefix: '21.11.'],
+ext.fabricLoader = '0.20.1'
+ext.loomVersion = '1.19-SNAPSHOT'
 
-    // ---- family26：26.1 ~ 26.3，游戏已去混淆，不需要 refmap，Java 25 ----
-    '26.1'  : [family: 'mc26',  java: 25, fabricApi: '0.145.1+26.1',   neoPrefix: '26.1.'],
-    '26.1.1': [family: 'mc26',  java: 25, fabricApi: '0.145.4+26.1.1', neoPrefix: '26.1.'],
-    '26.1.2': [family: 'mc26',  java: 25, fabricApi: '0.155.4+26.1.2', neoPrefix: '26.1.'],
-    '26.2'  : [family: 'mc26',  java: 25, fabricApi: '0.161.1+26.2',   neoPrefix: '26.2.'],
-    '26.3'  : [family: 'mc26',  java: 25, fabricApi: '0.169.0+26.3',   neoPrefix: '26.3.'],
+// MC 版本 -> [fabric-api, NeoForge 前缀候选, Java 版本, family]
+ext.mcTable = [
+    '1.21.1' : ['0.116.19+1.21.1', ['21.1.'], 21, 'mc121'],
+    '1.21.2' : ['0.106.1+1.21.2',  ['21.2.'], 21, 'mc121'],
+    '1.21.3' : ['0.114.1+1.21.3',  ['21.3.'], 21, 'mc121'],
+    '1.21.4' : ['0.119.4+1.21.4',  ['21.4.'], 21, 'mc121'],
+    '1.21.5' : ['0.128.2+1.21.5',  ['21.5.'], 21, 'mc121'],
+    '1.21.6' : ['0.128.2+1.21.6',  ['21.6.'], 21, 'mc121'],
+    '1.21.7' : ['0.129.0+1.21.7',  ['21.7.'], 21, 'mc121'],
+    '1.21.8' : ['0.136.1+1.21.8',  ['21.8.'], 21, 'mc121'],
+    '1.21.9' : ['0.134.1+1.21.9',  ['21.9.'], 21, 'mc121'],
+    '1.21.10': ['0.138.4+1.21.10', ['21.10.'], 21, 'mc121'],
+    '1.21.11': ['0.141.7+1.21.11', ['21.11.'], 21, 'mc121'],
+    '26.1'  : ['0.145.1+26.1',    ['26.1.0.', '26.1.'], 25, 'mc26'],
+    '26.1.1': ['0.145.4+26.1.1',  ['26.1.1.', '26.1.'], 25, 'mc26'],
+    '26.1.2': ['0.155.4+26.1.2',  ['26.1.2.', '26.1.'], 25, 'mc26'],
+    '26.2'  : ['0.161.1+26.2',    ['26.2.0.', '26.2.'], 25, 'mc26'],
+    '26.3'  : ['0.169.0+26.3',    ['26.3.0.', '26.3.'], 25, 'mc26'],
 ]
 
-ext.fabricLoader = '0.20.1'
-ext.loomVersion = '1.17.495'
-ext.architecturyPluginVersion = '3.4.138'
-ext.neoForgeMetaUrl = 'https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml'
+ext.mcVersions = ext.mcTable.keySet().toList()
 
-/**
- * 取某版本某加载器的依赖版本；不适用返回 null。
- * NeoForge 这里只给版本前缀，具体补丁号构建时从官方 maven-metadata 自动解析。
- */
-ext.depVersion = { String mc, String platform ->
-    def info = ext.versions[mc]
-    if (info == null) return null
-    switch (platform) {
-        case 'fabric':   return info.fabricApi
-        case 'neoforge': return info.neoPrefix
-        default: return null
-    }
+ext.fabricApiFor = { String mc ->
+    def row = ext.mcTable[mc]
+    return row == null ? null : row[0]
+}
+
+ext.neoPrefixesFor = { String mc ->
+    def row = ext.mcTable[mc]
+    return row == null ? null : row[1]
+}
+
+ext.javaFor = { String mc ->
+    def row = ext.mcTable[mc]
+    return row == null ? 21 : row[2]
+}
+
+ext.familyFor = { String mc ->
+    def row = ext.mcTable[mc]
+    return row == null ? 'mc121' : row[3]
 }
 
 /**
  * 解析 NeoForge 的具体版本号：从官方 maven-metadata 里挑前缀匹配的最高稳定版。
  *
- * <p>为什么不在表里硬编码：本机 DNS 被污染，直连 maven.neoforged.net 解析到
- * Facebook IP 导致超时，所以本机拿不到真实补丁号；而 CI 环境网络正常。
- * 这里在配置阶段拉一次 metadata 解析出版本，拿不到就退回动态版本 让
- * Gradle 自己解析。</p>
+ * <p>拉不到就抛异常，不静默退回动态版本 —— 动态版本会让每次 CI 解析到不同结果，
+ * 不可复现，宁可失败得清楚。失败时把候选版本一并打出来，方便对着改前缀表。</p>
  */
-ext.resolveNeoForge = { String prefix ->
-    try {
-        def url = new URL(rootProject.ext.neoForgeMetaUrl)
-        def conn = url.openConnection()
-        conn.connectTimeout = 15000
-        conn.readTimeout = 30000
-        def xml = new XmlSlurper().parse(conn.inputStream)
-        def all = xml.versioning.versions.version.collect { it.text() }
-        def hits = all.findAll { v -> v.startsWith(prefix) && !v.contains('-') && !v.contains('beta') && !v.contains('rc') }
-        if (!hits.isEmpty()) {
-            def best = hits.max { v ->
-                def parts = v.tokenize('.')
-                parts.collect { p -> p.isInteger() ? p.toInteger() : 0 }
-            }
-            return best
-        }
-    } catch (Throwable t) {
-        logger.lifecycle("[neoforge] metadata 拉取失败（${t.getClass().getSimpleName()}），退回动态版本 ${prefix}+")
+ext.resolveNeoForgeVersion = { String mc ->
+    def prefixes = ext.neoPrefixesFor(mc)
+    if (prefixes == null) {
+        throw new GradleException('未知 MC 版本: ' + mc)
     }
-    return prefix + '+'
+    def url = 'https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml'
+    def versions = []
+    try {
+        def conn = new URL(url).openConnection()
+        conn.connectTimeout = 20000
+        conn.readTimeout = 40000
+        versions = new XmlSlurper().parse(conn.inputStream).versioning.versions.version.collect { it.text() }
+    } catch (Throwable t) {
+        throw new GradleException('无法拉取 NeoForge maven-metadata（' + t.getClass().getSimpleName() + '）: ' + url)
+    }
+    def stable = versions.findAll { v ->
+        !v.contains('-') && !v.contains('beta') && !v.contains('rc') && !v.contains('alpha')
+    }
+    def chosen = null
+    def usedPrefix = null
+    prefixes.each { pfx ->
+        if (chosen != null) return
+        def hits = stable.findAll { it.startsWith(pfx) }
+        if (!hits.isEmpty()) {
+            chosen = hits.max { v -> v.tokenize('.').collect { q -> q.isInteger() ? q.toInteger() : 0 } }
+            usedPrefix = pfx
+        }
+    }
+    if (chosen == null) {
+        def base = prefixes[0].split('\\.').take(2).join('.')
+        def near = stable.findAll { it.startsWith(base) }.take(30)
+        throw new GradleException(
+            'NeoForge 没有匹配任何候选前缀 ' + prefixes.join(' / ') + ' 的版本。\n' +
+            '同前缀候选: ' + (near.join(', ') ?: '(无)') + '\n' +
+            '全部稳定版本数: ' + stable.size())
+    }
+    logger.lifecycle('[neoforge] ' + mc + ' -> ' + chosen + '  (前缀 ' + usedPrefix + ')')
+    return chosen
 }
