@@ -53,8 +53,9 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          # 1.21.x 需要 JDK 21，26.x 需要 JDK 25 —— 直接装对，不依赖在线下载
-          java-version: ${{ startsWith(matrix.mc, '1.21') && '21' || '25' }}
+          # Loom 1.19 插件要求运行 Gradle 的 JVM >= 25，构建 JVM 统一用 25；
+          # 1.21.x 的编译目标 JDK 21 由 Gradle toolchain（foojay）自动下载。
+          java-version: '25'
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4

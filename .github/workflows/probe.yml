@@ -1,6 +1,8 @@
 name: probe
 
 on:
+  push:
+    branches: [ main ]
   workflow_dispatch:
   schedule:
     # 每周一 05:23 UTC 刷新一次权威版本清单
