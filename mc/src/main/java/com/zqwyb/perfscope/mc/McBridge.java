@@ -225,4 +225,64 @@ public final class McBridge {
             return false;
         }
     }
+
+
+    /**
+     * 平均 tick 时间（毫秒，取不到返回 -1）。
+     *
+     * <p>MC 的 Minecraft 类里有 tickTimes / tickTimesNanos / timeSpendExited 之类的长数组，
+     * 各版本叫法不一；这里取常见的几个名字逐个试，读到数组就取最后 10 个的平均值。
+     * 纳秒转毫秒；如果量级明显是毫秒（< 1e5），直接用。
+     */
+    public static double avgTickMs() {
+        Object mc = minecraft();
+        if (mc == null) {
+            return -1;
+        }
+        String[] names = {"tickTimes", "tickTimesNanos", "timeSpendExited", "tickCountTimer"};
+        for (String name : names) {
+            Object v = member(mc, name);
+            if (v instanceof long[] arr && arr.length >= 10) {
+                double sum = 0;
+                int c = 0;
+                for (int i = arr.length - 10; i < arr.length; i++) {
+                    if (arr[i] > 0) {
+                        sum = sum + arr[i];
+                        c++;
+                    }
+                }
+                if (c > 0) {
+                    double ms = sum / c;
+                    return ms > 100000 ? ms / 1000000.0 : ms;
+                }
+            }
+        }
+        return -1;
+    }
+    /**
+     * 区块生成与加载事件：观察 chunkSource 里的 pending 队列长度。
+     */
+    public static int pendingChunkLoads() {
+        Object mc = minecraft();
+        if (mc == null) {
+            return -1;
+        }
+        try {
+            Object level = member(mc, "level");
+            if (level == null) {
+                return -1;
+            }
+            Object cache = member(level, "chunkSource");
+            if (cache == null) {
+                return -1;
+            }
+            Object v = member(cache, "getPendingLoadingCount");
+            if (v instanceof Number n) {
+                return n.intValue();
+            }
+            return -1;
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
 }

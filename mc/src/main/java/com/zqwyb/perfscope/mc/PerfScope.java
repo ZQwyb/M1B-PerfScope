@@ -39,6 +39,8 @@ public final class PerfScope {
     private long lastBatchSent;
     /** 上次记录的维度名（只在变化时记事件）。 */
     private String lastDimension = "";
+    /** 上次的光影开关状态（只在变化时记事件）。 */
+    private boolean lastShadersOn = false;
 
     private PerfScope() {
     }
@@ -158,6 +160,36 @@ public final class PerfScope {
             aggregator.series("mem_used_pct").add((total - avail) * 100.0 / total);
         }
 
+        // ---- 扩展系统指标（2026-12-06 加：最全采集）----
+        long freq = Sysfs.cpuFreqMaxKhz();
+        if (freq > 0) {
+            aggregator.series("cpu_freq_mhz").add(freq / 1000.0);
+        }
+        double cpuTemp = Sysfs.cpuTempC();
+        if (cpuTemp > 0) {
+            aggregator.series("cpu_temp_c").add(cpuTemp);
+        }
+        long batt = Sysfs.batteryPct();
+        if (batt >= 0) {
+            aggregator.series("battery_pct").add(batt);
+        }
+        double battTemp = Sysfs.batteryTempC();
+        if (battTemp > 0) {
+            aggregator.series("battery_temp_c").add(battTemp);
+        }
+        long gpuFreq = Sysfs.gpuFreqKhz();
+        if (gpuFreq > 0) {
+            aggregator.series("gpu_freq_mhz").add(gpuFreq / 1000.0);
+        }
+        double load = Sysfs.loadAvg1();
+        if (load >= 0) {
+            aggregator.series("load_avg_1m").add(load);
+        }
+        long rss = Sysfs.selfRssMb();
+        if (rss > 0) {
+            aggregator.series("proc_rss_mb").add(rss);
+        }
+
         // JVM 堆与 GC
         Runtime rt = Runtime.getRuntime();
         long used = rt.totalMemory() - rt.freeMemory();
@@ -183,6 +215,21 @@ public final class PerfScope {
             int entities = McBridge.entitiesLoaded();
             if (entities >= 0) {
                 aggregator.series("entities_loaded").add(entities);
+            }
+
+            // ---- 扩展 MC 指标 ----
+            double tickMs = McBridge.avgTickMs();
+            if (tickMs > 0) {
+                aggregator.series("tick_ms").add(tickMs);
+            }
+            int pending = McBridge.pendingChunkLoads();
+            if (pending >= 0) {
+                aggregator.series("chunk_pending").add(pending);
+            }
+            boolean shaders = McBridge.shadersOn();
+            if (shaders != lastShadersOn) {
+                lastShadersOn = shaders;
+                aggregator.addEvent(System.currentTimeMillis(), "shaders_toggle", shaders ? 1.0 : 0.0, Map.of());
             }
 
             // 维度是低频信息，只在变化时记一个事件（不是每秒一条）

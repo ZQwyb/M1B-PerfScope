@@ -313,4 +313,138 @@ public final class Sysfs {
         String model = readFirstLine("/proc/device-tree/model");
         return model != null && model.toLowerCase().contains("android");
     }
+    // ==================== 扩展指标（2026-12-06 加：最全采集） ====================
+
+    /** CPU 当前频率（kHz，取各核最大值）。读不到返回 -1。 */
+    public static long cpuFreqMaxKhz() {
+        Path base = Paths.get("/sys/devices/system/cpu");
+        if (!Files.isDirectory(base)) {
+            return -1;
+        }
+        long max = -1;
+        try {
+            List<Path> cpus = Files.list(base).filter(p -> {
+                String n = p.getFileName().toString();
+                return n.startsWith("cpu") && n.length() > 3 && Character.isDigit(n.charAt(3));
+            }).collect(java.util.stream.Collectors.toList());
+            for (Path cpu : cpus) {
+                Path f = cpu.resolve("cpufreq").resolve("scaling_cur_freq");
+                if (!Files.exists(f)) {
+                    f = cpu.resolve("cpufreq").resolve("cpuinfo_cur_freq");
+                }
+                long v = readLong(f.toString(), -1);
+                if (v > max) {
+                    max = v;
+                }
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // 忽略
+        }
+        return max;
+    }
+
+    /** CPU 温度（摄氏度，取 thermal zone 里 CPU 区）。读不到返回 -1。 */
+    public static double cpuTempC() {
+        Path thermal = Paths.get("/sys/class/thermal");
+        if (!Files.isDirectory(thermal)) {
+            return -1;
+        }
+        try {
+            List<Path> zones = Files.list(thermal).filter(p -> p.getFileName().toString().startsWith("thermal_zone")).collect(java.util.stream.Collectors.toList());
+            for (Path z : zones) {
+                String type = readFirstLine(z.resolve("type").toString());
+                if (type == null) {
+                    continue;
+                }
+                String t = type.toLowerCase();
+                if (t.contains("cpu") || t.contains("apc") || t.contains("cluster") || t.contains("core")) {
+                    long v = readLong(z.resolve("temp").toString(), -1);
+                    if (v > 0) {
+                        return v > 1000 ? v / 1000.0 : v;
+                    }
+                }
+            }
+        } catch (IOException | RuntimeException ignored) {
+            // 忽略
+        }
+        return -1;
+    }
+
+    /** 电池电量百分比（0~100）。读不到返回 -1。 */
+    public static long batteryPct() {
+        String[] paths = {
+            "/sys/class/power_supply/battery/capacity",
+            "/sys/class/power_supply/BAT0/capacity",
+        };
+        for (String path : paths) {
+            long v = readLong(path, -1);
+            if (v >= 0 && v <= 100) {
+                return v;
+            }
+        }
+        return -1;
+    }
+
+    /** 电池温度（摄氏度）。读不到返回 -1。 */
+    public static double batteryTempC() {
+        String[] paths = {
+            "/sys/class/power_supply/battery/temp",
+            "/sys/class/power_supply/BAT0/temp",
+        };
+        for (String path : paths) {
+            long v = readLong(path, -1);
+            if (v > 0) {
+                // 通常是 0.1 摄氏度单位
+                return v > 200 ? v / 10.0 : v;
+            }
+        }
+        return -1;
+    }
+
+    /** GPU 当前频率（kHz）。读不到返回 -1。 */
+    public static long gpuFreqKhz() {
+        String[] paths = {
+            "/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq",
+            "/sys/class/kgsl/kgsl-3d0/gpuclk",
+            "/sys/class/misc/mali0/device/clock",
+        };
+        for (String path : paths) {
+            long v = readLong(path, -1);
+            if (v > 0) {
+                return v;
+            }
+        }
+        return -1;
+    }
+
+    /** 系统负载（/proc/loadavg 的 1 分钟值）。读不到返回 -1。 */
+    public static double loadAvg1() {
+        String s = readFirstLine("/proc/loadavg");
+        if (s == null) {
+            return -1;
+        }
+        try {
+            return Double.parseDouble(s.split("\s+")[0]);
+        } catch (RuntimeException e) {
+            return -1;
+        }
+    }
+
+    /** 本进程 RSS（常驻内存，MB）。读不到返回 -1。 */
+    public static long selfRssMb() {
+        String s = read("/proc/self/status");
+        if (s == null) {
+            return -1;
+        }
+        for (String line : s.split("\n")) {
+            if (line.startsWith("VmRSS:")) {
+                try {
+                    return Long.parseLong(line.replaceAll("[^0-9]", "")) / 1024;
+                } catch (NumberFormatException e) {
+                    return -1;
+                }
+            }
+        }
+        return -1;
+    }
 }
