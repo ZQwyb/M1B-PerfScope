@@ -26,6 +26,11 @@ permissions:
 # 用错变体会报 Cannot use Mojang mappings in a non-obfuscated environment。
 # ============================================================
 
+# 同一分支的新推送自动取消旧运行，避免队列堆积
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   full:
     runs-on: ubuntu-latest
