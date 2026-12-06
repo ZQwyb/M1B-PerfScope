@@ -19,7 +19,6 @@ jobs:
           - '26.3'
         platform:
           - fabric
-          - forge
           - neoforge
     name: quick ${{ matrix.mc }} / ${{ matrix.platform }}
     steps:

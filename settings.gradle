@@ -1,17 +1,16 @@
+plugins {
+    // 工具链自动下载：1.21.x 需要 JDK 21，26.x 需要 JDK 25，CI 里不必手动装两套
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '0.9.0'
+}
+
 pluginManagement {
     repositories {
         maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
         maven { name = 'Architectury'; url = 'https://maven.architectury.dev/' }
         maven { name = 'NeoForged'; url = 'https://maven.neoforged.net/releases/' }
-        maven { name = 'MinecraftForge'; url = 'https://maven.minecraftforge.net/' }
         mavenCentral()
         gradlePluginPortal()
     }
-}
-
-plugins {
-    // 工具链自动下载：1.21.x 需要 JDK 21，26.x 需要 JDK 25，CI 里不必手动装两套
-    id 'org.gradle.toolchains.foojay-resolver-convention' version '0.9.0'
 }
 
 rootProject.name = 'M1B-PerfScope'
@@ -21,19 +20,20 @@ apply from: 'gradle/versions.gradle'
 // ------------------------------------------------------------
 // 动态生成 (MC版本 × 加载器) 组合的子项目。
 //
-// 规则：三个加载器必须齐备，缺一个就整版不做（不做「部分加载器」的版本）。
+// 加载器：Fabric + NeoForge（Forge 不做，先生 2026-12-06 定案）。
+// 规则：Fabric 与 NeoForge 必须都有对应版本，缺一才整版不做。
 // ------------------------------------------------------------
-ext.platforms = ['fabric', 'forge', 'neoforge']
+ext.platforms = ['fabric', 'neoforge']
 
 // 只构建指定组合：-PmcVersion=26.3 -Pplatform=fabric
 def onlyMc = project.findProperty('mcVersion') ?: null
 def onlyPlatform = project.findProperty('platform') ?: null
 
 ext.versions.each { mc, info ->
-    // 三个加载器必须都有对应版本
+    // 两个加载器必须都有对应版本
     def missing = ext.platforms.findAll { p -> ext.depVersion(mc, p) == null }
     if (!missing.isEmpty()) {
-        logger.lifecycle("[matrix] skip ${mc} —— 缺 ${missing.join('/')}（该版本整版不做）")
+        logger.lifecycle("[matrix] skip ${mc} -- 缺 ${missing.join('/')}（该版本整版不做）")
         return
     }
     if (onlyMc && mc != onlyMc) return
@@ -49,7 +49,6 @@ ext.versions.each { mc, info ->
             ext.family = info.family
             ext.javaVersion = info.java
             ext.fabricApi = info.fabricApi
-            ext.forgeVersion = info.forge
             ext.neoforgeVersion = (p == 'neoforge') ? rootProject.ext.resolveNeoForge(info.neoPrefix) : null
             ext.fabricLoader = rootProject.ext.fabricLoader
             ext.modId = rootProject.findProperty('mod_id') ?: 'm1b_perfscope'

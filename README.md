@@ -2,11 +2,11 @@
 
 MC 客户端性能遥测模组 —— CPU / GPU / 帧时间 / 区块生成耗时采集与调研。
 
-**多版本 × 多加载器**：15 个 MC 版本（1.21.1 ~ 1.21.11、26.1 ~ 26.3），
-Fabric / Forge / NeoForge —— 共 45 个 jar。
+**多版本 × 多加载器**：16 个 MC 版本（1.21.1 ~ 1.21.11、26.1 ~ 26.3），
+Fabric + NeoForge —— 共 32 个 jar。
 
-> 1.21.2 整版移除：Forge 从 1.21.1 直接跳到 1.21.3，该版本没有 Forge。
-> 规则是**三个加载器齐备才支持一个版本**，不做部分加载器的版本。
+> 加载器只做 Fabric 与 NeoForge，Forge 不做（2026-12-06 定案）。
+> 所以 1.21.2 没有 Forge 这件事不再影响它 —— 该版本照常支持 Fabric + NeoForge。
 
 ---
 
@@ -42,7 +42,6 @@ mc/src/main      MC 相关但跨版本通用的部分（反射访问 MC API）
 mc/src/family121 仅 1.21.1 ~ 1.21.11（混淆，需要 mixin refmap）
 mc/src/family26  仅 26.1 ~ 26.3（游戏已去混淆，不需要 refmap）
 loader/fabric    加载器入口 + fabric.mod.json
-loader/forge     加载器入口 + META-INF/mods.toml
 loader/neoforge  加载器入口 + META-INF/neoforge.mods.toml
 gradle/          版本矩阵表 + 单组合构建模板
 ```

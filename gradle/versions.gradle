@@ -1,37 +1,36 @@
 // ============================================================
 // 版本矩阵表
 //
-// 规则（2026-12-06 先生定案）：一个 MC 版本要么三个加载器全支持，
-// 要么整版不做 —— 不做「部分加载器」的版本。
-// 起因：1.21.2 没有 Forge（Forge 从 1.21.1 直接跳到 1.21.3），
-// 所以 1.21.2 整版移除。
+// 加载器（2026-12-06 先生定案）：**Fabric + NeoForge 两个**，Forge 不做。
+// 因此「1.21.2 没有 Forge」不再是问题 —— 该版本照常支持 Fabric + NeoForge。
+// 规则：所有版本都必须同时支持 Fabric 与 NeoForge，缺一才整版不做。
 //
 // 数据来源（2026-12-06 实测）：
-//   fabricApi  = maven.fabricmc.net fabric-api maven-metadata 逐版本解析
-//   forge      = maven.minecraftforge.net forge maven-metadata 逐版本解析
-//   neoforge   = 构建时从 maven.neoforged.net 自动解析（见 platform.gradle）
-//                本机 DNS 被污染无法访问，故不在此处硬编码具体补丁号
+//   fabricApi = maven.fabricmc.net fabric-api maven-metadata 逐版本解析
+//   neoforge  = 构建时从 maven.neoforged.net 自动解析（见 resolveNeoForge）
+//               本机 DNS 被污染无法访问，故不在此处硬编码具体补丁号
 // ============================================================
 
 ext.versions = [
     // ---- family121：1.21.1 ~ 1.21.11，混淆，需要 mixin refmap，Java 21 ----
-    '1.21.1' : [family: 'mc121', java: 21, fabricApi: '0.116.19+1.21.1',  forge: '1.21.1-52.1.21',  neoPrefix: '21.1.'],
-    '1.21.3' : [family: 'mc121', java: 21, fabricApi: '0.114.1+1.21.3',   forge: '1.21.3-53.1.16',  neoPrefix: '21.3.'],
-    '1.21.4' : [family: 'mc121', java: 21, fabricApi: '0.119.4+1.21.4',   forge: '1.21.4-54.1.22',  neoPrefix: '21.4.'],
-    '1.21.5' : [family: 'mc121', java: 21, fabricApi: '0.128.2+1.21.5',   forge: '1.21.5-55.0.18',  neoPrefix: '21.5.'],
-    '1.21.6' : [family: 'mc121', java: 21, fabricApi: '0.128.2+1.21.6',   forge: '1.21.6-56.0.9',   neoPrefix: '21.6.'],
-    '1.21.7' : [family: 'mc121', java: 21, fabricApi: '0.129.0+1.21.7',   forge: '1.21.7-57.0.3',   neoPrefix: '21.7.'],
-    '1.21.8' : [family: 'mc121', java: 21, fabricApi: '0.136.1+1.21.8',   forge: '1.21.8-58.1.26',  neoPrefix: '21.8.'],
-    '1.21.9' : [family: 'mc121', java: 21, fabricApi: '0.134.1+1.21.9',   forge: '1.21.9-59.0.5',   neoPrefix: '21.9.'],
-    '1.21.10': [family: 'mc121', java: 21, fabricApi: '0.138.4+1.21.10',  forge: '1.21.10-60.1.18', neoPrefix: '21.10.'],
-    '1.21.11': [family: 'mc121', java: 21, fabricApi: '0.141.7+1.21.11',  forge: '1.21.11-61.2.5',  neoPrefix: '21.11.'],
+    '1.21.1' : [family: 'mc121', java: 21, fabricApi: '0.116.19+1.21.1', neoPrefix: '21.1.'],
+    '1.21.2' : [family: 'mc121', java: 21, fabricApi: '0.106.1+1.21.2',  neoPrefix: '21.2.'],
+    '1.21.3' : [family: 'mc121', java: 21, fabricApi: '0.114.1+1.21.3',  neoPrefix: '21.3.'],
+    '1.21.4' : [family: 'mc121', java: 21, fabricApi: '0.119.4+1.21.4',  neoPrefix: '21.4.'],
+    '1.21.5' : [family: 'mc121', java: 21, fabricApi: '0.128.2+1.21.5',  neoPrefix: '21.5.'],
+    '1.21.6' : [family: 'mc121', java: 21, fabricApi: '0.128.2+1.21.6',  neoPrefix: '21.6.'],
+    '1.21.7' : [family: 'mc121', java: 21, fabricApi: '0.129.0+1.21.7',  neoPrefix: '21.7.'],
+    '1.21.8' : [family: 'mc121', java: 21, fabricApi: '0.136.1+1.21.8',  neoPrefix: '21.8.'],
+    '1.21.9' : [family: 'mc121', java: 21, fabricApi: '0.134.1+1.21.9',  neoPrefix: '21.9.'],
+    '1.21.10': [family: 'mc121', java: 21, fabricApi: '0.138.4+1.21.10', neoPrefix: '21.10.'],
+    '1.21.11': [family: 'mc121', java: 21, fabricApi: '0.141.7+1.21.11', neoPrefix: '21.11.'],
 
     // ---- family26：26.1 ~ 26.3，游戏已去混淆，不需要 refmap，Java 25 ----
-    '26.1'  : [family: 'mc26',  java: 25, fabricApi: '0.145.1+26.1',    forge: '26.1-62.0.9',    neoPrefix: '26.1.'],
-    '26.1.1': [family: 'mc26',  java: 25, fabricApi: '0.145.4+26.1.1',  forge: '26.1.1-63.0.2',  neoPrefix: '26.1.'],
-    '26.1.2': [family: 'mc26',  java: 25, fabricApi: '0.155.4+26.1.2',  forge: '26.1.2-64.1.6',  neoPrefix: '26.1.'],
-    '26.2'  : [family: 'mc26',  java: 25, fabricApi: '0.161.1+26.2',    forge: '26.2-65.1.6',    neoPrefix: '26.2.'],
-    '26.3'  : [family: 'mc26',  java: 25, fabricApi: '0.169.0+26.3',    forge: '26.3-66.1.9',    neoPrefix: '26.3.'],
+    '26.1'  : [family: 'mc26',  java: 25, fabricApi: '0.145.1+26.1',   neoPrefix: '26.1.'],
+    '26.1.1': [family: 'mc26',  java: 25, fabricApi: '0.145.4+26.1.1', neoPrefix: '26.1.'],
+    '26.1.2': [family: 'mc26',  java: 25, fabricApi: '0.155.4+26.1.2', neoPrefix: '26.1.'],
+    '26.2'  : [family: 'mc26',  java: 25, fabricApi: '0.161.1+26.2',   neoPrefix: '26.2.'],
+    '26.3'  : [family: 'mc26',  java: 25, fabricApi: '0.169.0+26.3',   neoPrefix: '26.3.'],
 ]
 
 ext.fabricLoader = '0.20.1'
@@ -48,7 +47,6 @@ ext.depVersion = { String mc, String platform ->
     if (info == null) return null
     switch (platform) {
         case 'fabric':   return info.fabricApi
-        case 'forge':    return info.forge
         case 'neoforge': return info.neoPrefix
         default: return null
     }
@@ -59,7 +57,7 @@ ext.depVersion = { String mc, String platform ->
  *
  * <p>为什么不在表里硬编码：本机 DNS 被污染，直连 maven.neoforged.net 解析到
  * Facebook IP 导致超时，所以本机拿不到真实补丁号；而 CI 环境网络正常。
- * 这里在配置阶段拉一次 metadata 解析出版本，拿不到就退回动态版本 21.1.+ 让
+ * 这里在配置阶段拉一次 metadata 解析出版本，拿不到就退回动态版本 让
  * Gradle 自己解析。</p>
  */
 ext.resolveNeoForge = { String prefix ->

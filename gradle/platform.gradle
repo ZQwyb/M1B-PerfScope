@@ -7,7 +7,7 @@
 //   mc/src/main      MC 相关但两 family 通用的部分
 //   mc/src/familyXX  只有该 family 才编译的版本差异部分
 //   loader/<p>       加载器入口与元数据
-// 所以 16 版本 × 3 加载器 = 48 个 jar，但只有一份业务代码。
+// 所以 16 版本 × 2 加载器 = 32 个 jar，但只有一份业务代码。
 // ============================================================
 
 apply plugin: 'dev.architectury.loom'
@@ -33,7 +33,7 @@ loom {
     // 1.21.x 混淆，需要 refmap；26.x 游戏已去混淆，不需要
     if (family == 'mc121') {
         mixin {
-            defaultRefmapName = 'm1b-perfscope.refmap.json'
+            defaultRefmapName = 'm1b_perfscope.refmap.json'
         }
     }
 }
@@ -44,8 +44,6 @@ dependencies {
         mappings loom.officialMojangMappings()
         modImplementation "net.fabricmc:fabric-loader:${fabricLoader}"
         modImplementation "net.fabricmc.fabric-api:fabric-api:${fabricApi}"
-    } else if (platform == 'forge') {
-        modImplementation "net.minecraftforge:forge:${forgeVersion}"
     } else if (platform == 'neoforge') {
         // neoforgeVersion 在设置阶段已由 resolveNeoForge() 解析成具体版本号
         modImplementation "net.neoforged:neoforge:${neoforgeVersion}"
@@ -71,15 +69,12 @@ processResources {
         mod_version    : project.version.toString(),
         mc_version     : mcVersion,
         platform       : platform,
-        loader_version : platform == 'fabric' ? fabricLoader : (platform == 'forge' ? forgeVersion : neoforgeVersion),
+        loader_version : platform == 'fabric' ? fabricLoader : neoforgeVersion,
         java_version   : javaVersion.toString(),
         mod_license    : rootProject.findProperty('mod_license') ?: 'MIT',
     ]
     inputs.properties props
     filesMatching('fabric.mod.json') {
-        expand props
-    }
-    filesMatching('META-INF/mods.toml') {
         expand props
     }
     filesMatching('META-INF/neoforge.mods.toml') {
