@@ -30,6 +30,7 @@ public final class CoreSelfTest {
         testAggregator();
         testConfig();
         testProfilePrivacy();
+        testPreview();
         testSysfs();
         System.out.println();
         if (failures == 0) {
@@ -216,6 +217,39 @@ public final class CoreSelfTest {
         ok(m.containsKey("gpu_renderer"), "画像含 gpu_renderer");
         ok(m.containsKey("mc_version"), "画像含 mc_version");
         ok(m.containsKey("loader"), "画像含 loader");
+    }
+
+
+    private static void testPreview() throws IOException {
+        System.out.println();
+        System.out.println("== 上报前预览 ==");
+        Path dir = Files.createTempDirectory("perfscope-preview");
+        Path preview = dir.resolve("m1b-perfscope").resolve("last-batch.json");
+
+        Uploader up = new Uploader("");
+        up.setPreviewFile(preview);
+        // 没有配置收集端（上传关闭），但预览必须照样写出来
+        up.submit("batch-preview-1", "{\"schema\":1,\"batch_id\":\"batch-preview-1\"}");
+
+        ok(Files.exists(preview), "预览文件已写出（上传关着也写）");
+        String txt = Files.readString(preview, StandardCharsets.UTF_8);
+        ok(txt.contains("batch-preview-1"), "预览内容就是这一批的原始 JSON");
+        ok(txt.startsWith("{"), "预览是明文 JSON（不是 gzip）");
+
+        // 第二次上报应覆盖而不是追加
+        up.submit("batch-preview-2", "{\"schema\":1,\"batch_id\":\"batch-preview-2\"}");
+        String txt2 = Files.readString(preview, StandardCharsets.UTF_8);
+        ok(txt2.contains("batch-preview-2") && !txt2.contains("batch-preview-1"), "预览是最新一批（覆盖而非追加）");
+
+        try (java.util.stream.Stream<Path> st = Files.walk(dir)) {
+            st.sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
+                try {
+                    Files.deleteIfExists(p);
+                } catch (IOException ignored) {
+                    // 忽略
+                }
+            });
+        }
     }
 
     private static void testSysfs() {

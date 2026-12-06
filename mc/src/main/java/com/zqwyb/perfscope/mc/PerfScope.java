@@ -66,6 +66,10 @@ public final class PerfScope {
             profile = buildProfile(gameDir);
             uploader = new Uploader(config.endpoint);
             uploader.setBackoffMinutes(config.backoffMinutes);
+            // 上报前预览：每一批的原始 JSON 都落到本地，玩家随时能检查
+            uploader.setPreviewFile(gameDir.resolve("config")
+                    .resolve("m1b-perfscope")
+                    .resolve("last-batch.json"));
             windowStart = System.currentTimeMillis();
             lastBatchSent = windowStart;
 
@@ -201,9 +205,8 @@ public final class PerfScope {
             String batchId = UUID.randomUUID().toString();
             aggregator.markWindow(windowStart, now);
             String json = aggregator.toJson(batchId, profile);
-            if (config.uploadEnabled && uploader.isConfigured()) {
-                uploader.submit(batchId, json);
-            }
+            // 总是 submit：它先写预览文件，再按开关与配置决定要不要真的发出去。
+            uploader.submit(batchId, json);
             aggregator.reset();
             windowStart = now;
         } catch (Throwable t) {

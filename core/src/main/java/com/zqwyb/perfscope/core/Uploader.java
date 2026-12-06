@@ -1,6 +1,10 @@
 package com.zqwyb.perfscope.core;
 
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -24,6 +28,8 @@ public final class Uploader {
     private static final int TIMEOUT_MS = 15000;
 
     private final String endpoint;
+    /** 上报前的原始 JSON 落盘位置：让玩家随时能看到到底要发什么。 */
+    private Path previewFile;
     private final Deque<byte[]> queue = new ArrayDeque<>();
     private final Deque<String> queueIds = new ArrayDeque<>();
     private int consecutiveFailures;
@@ -49,6 +55,17 @@ public final class Uploader {
         this.listener = l;
     }
 
+    /**
+     * 设置上报前预览的文件位置。
+     *
+     * <p>每次上报都会把这一批的原始 JSON 写到这里（明文不压缩），
+     * 玩家随时能打开检查。
+     * 上传开关关着的时候也会写 —— 关掉上传不等于看不到数据。</p>
+     */
+    public void setPreviewFile(Path file) {
+        this.previewFile = file;
+    }
+
     public void setBackoffMinutes(int minutes) {
         this.backoffMinutes = Math.max(1, minutes);
     }
@@ -63,8 +80,14 @@ public final class Uploader {
         }
     }
 
-    /** 提交一批（已序列化的 JSON）。内部完成 gzip 与 POST。 */
+    /**
+     * 提交一批（已序列化的 JSON）。内部完成 gzip 与 POST。
+     *
+     * <p>无论有没有配置收集端，都会先把这一批写进预览文件 ——
+     * 关掉上传不等于看不到自己上报了什么。</p>
+     */
     public void submit(String batchId, String json) {
+        writePreview(batchId, json);
         if (!isConfigured()) {
             return;
         }
@@ -83,6 +106,29 @@ public final class Uploader {
             }
         }
         ensureWorker();
+    }
+
+    /** 把这一批的原始 JSON 写到预览文件（明文，原子替换）。 */
+    private void writePreview(String batchId, String json) {
+        Path f = previewFile;
+        if (f == null) {
+            return;
+        }
+        try {
+            Path parent = f.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            Path tmp = f.resolveSibling(f.getFileName() + ".tmp");
+            Files.write(tmp, json.getBytes(StandardCharsets.UTF_8));
+            try {
+                Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+                Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (Exception e) {
+            // 预览写失败绝不能影响采集
+        }
     }
 
     private void ensureWorker() {
