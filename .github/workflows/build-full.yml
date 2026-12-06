@@ -107,6 +107,23 @@ jobs:
         run: |
           bash tools/verify-jar.sh build/libs/*.jar ${{ matrix.mc }} ${{ matrix.platform }}
 
+      # 编好的 jar 也推一份到独立分支：
+      # 这样 32 个 jar 可以直接从 GitHub 下载，不用本地有电脑。
+      - name: Publish jar
+        continue-on-error: true
+        run: |
+          mkdir -p jars
+          cp build/libs/*.jar jars/ 2>/dev/null || true
+          if [ -z "$(ls -A jars 2>/dev/null)" ]; then
+            echo "没有 jar，跳过"
+            exit 0
+          fi
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@users.noreply.github.com"
+          git add -A jars
+          git commit -m "jar ${{ matrix.mc }} ${{ matrix.platform }}" || true
+          git push --force origin \
+            HEAD:refs/heads/jars/${{ matrix.mc }}-${{ matrix.platform }} || true
       - name: Upload jar
         uses: actions/upload-artifact@v4
         with:
