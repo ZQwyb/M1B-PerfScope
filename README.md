@@ -70,7 +70,14 @@ gradle/          版本矩阵表 + 依赖解析
 # 全部 32 个组合由 CI 矩阵逐格构建：
 #   .github/workflows/build.yml       6 格快速回归（push / PR）
 #   .github/workflows/build-full.yml  32 格全矩阵（手动 / 每周）
+#   .github/workflows/probe.yml       抓取官方版本清单（版本号表的来源）
 ```
+
+构建 JVM 一律用 JDK 25（Loom 1.19 插件要求运行 Gradle 的 JVM >= 25）；
+1.21.x 的**编译目标** JDK 21 由 Gradle toolchain 自动下载。
+
+> 排查 CI 失败：`bash tools/fetch-ci-logs.sh` —— GitHub 的日志接口需要仓库 admin 权限，
+> 所以 CI 失败时会把日志推到 `ci-logs/<mc>-<platform>` 分支，用 SSH 就能拉到完整报错。
 
 工具链：1.21.x 需要 JDK 21，26.x 需要 JDK 25。
 装了 foojay resolver 后 Gradle 会自动下载所需 JDK，CI 上只需预装 JDK 25。
