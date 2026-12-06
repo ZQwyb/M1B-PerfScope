@@ -44,18 +44,29 @@ logger.lifecycle('[build] MC ' + ext.mcVersion + ' / ' + ext.platform
         + ' / family=' + ext.family + ' / java=' + ext.javaVersion)
 
 // ---------------- 共享源码：core + mc + family + loader ----------------
+// 注意：闭包里不要用 ext.xxx 取值 —— sourceSets 闭包的 delegate 是
+// SourceSetContainer，ext 会被解析成它的属性而报
+// "Cannot get property on extra properties extension"。
+// 所以先把值取到局部变量，闭包里只用局部变量。
+def srcFamily = ext.family
+def srcPlatform = ext.platform
+def depMc = ext.mcVersion
+def depFamily = ext.family
+def depLoader = ext.fabricLoader
+def depApi = ext.fabricApi
+
 sourceSets {
     main {
         java {
             srcDirs = [
                 'core/src/main/java',
                 'mc/src/main/java',
-                'mc/src/' + ext.family + '/java',
-                'loader/' + ext.platform + '/src/main/java',
+                'mc/src/' + srcFamily + '/java',
+                'loader/' + srcPlatform + '/src/main/java',
             ]
         }
         resources {
-            srcDirs = ['loader/' + ext.platform + '/src/main/resources']
+            srcDirs = ['loader/' + srcPlatform + '/src/main/resources']
         }
     }
 }
@@ -71,60 +82,70 @@ if (ext.platform == 'fabric') {
     apply plugin: 'net.fabricmc.fabric-loom'
 
     dependencies {
-        minecraft 'com.mojang:minecraft:' + ext.mcVersion
-        if (ext.family == 'mc121') {
+        minecraft 'com.mojang:minecraft:' + depMc
+        if (depFamily == 'mc121') {
             // 1.21.x 仍是混淆版：需要 Mojang 官方映射 + 重映射到中间名
             mappings loom.officialMojangMappings()
-            modImplementation 'net.fabricmc:fabric-loader:' + ext.fabricLoader
-            modImplementation 'net.fabricmc.fabric-api:fabric-api:' + ext.fabricApi
+            modImplementation 'net.fabricmc:fabric-loader:' + depLoader
+            modImplementation 'net.fabricmc.fabric-api:fabric-api:' + depApi
         } else {
             // 26.x 游戏已去混淆：不需要 mappings，也不需要重映射
-            implementation 'net.fabricmc:fabric-loader:' + ext.fabricLoader
-            implementation 'net.fabricmc.fabric-api:fabric-api:' + ext.fabricApi
+            implementation 'net.fabricmc:fabric-loader:' + depLoader
+            implementation 'net.fabricmc.fabric-api:fabric-api:' + depApi
         }
     }
 } else if (ext.platform == 'neoforge') {
     apply plugin: 'net.neoforged.moddev'
 
-    ext.neoforgeVersion = ext.resolveNeoForgeVersion.call(ext.mcVersion)
+    ext.neoforgeVersion = ext.resolveNeoForgeVersion.call(depMc)
+    def nfVersion = ext.neoforgeVersion
 
     neoForge {
-        version = ext.neoforgeVersion
+        version = nfVersion
     }
 } else {
     throw new GradleException('未知加载器: ' + ext.platform + '（可选: fabric, neoforge）')
 }
 
 // ---------------- 工具链 ----------------
+def tcJava = ext.javaVersion as int
+def jarBase = 'm1b-perfscope-' + ext.mcVersion + '-' + ext.platform
+
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(ext.javaVersion as int)
+        languageVersion = JavaLanguageVersion.of(tcJava)
     }
     withSourcesJar()
 }
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
-    options.release = ext.javaVersion as int
+    options.release = tcJava
 }
 
 base {
     // 产物名带上 MC 版本与加载器，避免 32 个 jar 互相覆盖
-    archivesName = 'm1b-perfscope-' + ext.mcVersion + '-' + ext.platform
+    archivesName = jarBase
 }
 
 // ---------------- 资源变量替换 ----------------
+def resMc = ext.mcVersion
+def resPlatform = ext.platform
+def resJava = ext.javaVersion.toString()
+def resFabricLoader = ext.fabricLoader
+def resNeoVersion = ext.neoforgeVersion
+
 processResources {
     def props = [
         mod_id         : project.findProperty('mod_id') ?: 'm1b_perfscope',
         mod_name       : project.findProperty('mod_name') ?: 'M1B-PerfScope',
         mod_version    : project.version.toString(),
-        mc_version     : ext.mcVersion,
-        platform       : ext.platform,
-        loader_version : ext.platform == 'fabric'
-                ? ext.fabricLoader
-                : (ext.neoforgeVersion == null ? '1' : ext.neoforgeVersion.split('\\.')[0]),
-        java_version   : ext.javaVersion.toString(),
+        mc_version     : resMc,
+        platform       : resPlatform,
+        loader_version : resPlatform == 'fabric'
+                ? resFabricLoader
+                : (resNeoVersion == null ? '1' : resNeoVersion.split('\\.')[0]),
+        java_version   : resJava,
         mod_license    : project.findProperty('mod_license') ?: 'MIT',
     ]
     inputs.properties props
