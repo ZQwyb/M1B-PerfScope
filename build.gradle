@@ -12,12 +12,33 @@
 // 源码是共享的（srcDirs 叠加），业务代码只有一份。
 // ============================================================
 
+buildscript {
+    repositories {
+        maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }
+        maven { name = 'NeoForged'; url = 'https://maven.neoforged.net/releases/' }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+    dependencies {
+        // ModDevGradle 的版本随 MC 版本变化（NeoForge 官方各发布分支的
+        // gradle.properties 里写着各自用的版本），所以不能在 plugins{} 块里
+        // 写死 —— 只能在这里按 -PmcVersion 动态取。
+        // 映射表见 gradle/mdg.properties（纯 properties，可在插件解析前读）。
+        def mc = (project.findProperty('mcVersion') ?: '26.3').toString()
+        def props = new Properties()
+        file('gradle/mdg.properties').withInputStream { props.load(it) }
+        def mdg = props.getProperty('mdgVersion.' + mc)
+        if (mdg != null) {
+            classpath 'net.neoforged:moddev-gradle:' + mdg
+        }
+    }
+}
+
 plugins {
     id 'java'
-    // 两个加载器的插件都先上 classpath（apply false = 只加载不应用），
-    // 下面按 -Pplatform 决定真正应用哪一个，避免互相干扰。
+    // Fabric 侧插件：版本固定（1.19-SNAPSHOT），先上 classpath 不应用，
+    // 下面按 -Pplatform 决定是否真正应用。
     id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT' apply false
-    id 'net.neoforged.moddev' version '2.0.149' apply false
 }
 
 apply from: 'gradle/versions.gradle'
