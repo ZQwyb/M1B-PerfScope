@@ -1,5 +1,5 @@
 modLoader = "javafml"
-loaderVersion = "[21,)"
+loaderVersion = "[${loader_version},)"
 license = "${mod_license}"
 
 [[mods]]

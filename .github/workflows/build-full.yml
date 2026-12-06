@@ -6,6 +6,10 @@ on:
     # 每周一次全矩阵回归（周一 04:17 UTC）
     - cron: '17 4 * * 1'
 
+# 允许 CI 把失败日志推到 ci-logs 分支（否则仓库无 admin 权限时读不到报错）
+permissions:
+  contents: write
+
 # ============================================================
 # 全矩阵回归：16 个 MC 版本 × 2 个加载器 = 32 格
 #
@@ -49,18 +53,25 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '25'
+          # 1.21.x 需要 JDK 21，26.x 需要 JDK 25 —— 直接装对，不依赖在线下载
+          java-version: ${{ startsWith(matrix.mc, '1.21') && '21' || '25' }}
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Environment
+        run: |
+          java -version
+          ./gradlew --version
+          ls -l gradlew gradle/wrapper/
+
       - name: Build
         run: |
           set -o pipefail
-          ./gradlew build \\
-            -PmcVersion=${{ matrix.mc }} \\
-            -Pplatform=${{ matrix.platform }} \\
-            --no-daemon --console=plain --stacktrace \\
+          ./gradlew build \
+            -PmcVersion=${{ matrix.mc }} \
+            -Pplatform=${{ matrix.platform }} \
+            --no-daemon --console=plain --stacktrace \
             2>&1 | tee build-${{ matrix.mc }}-${{ matrix.platform }}.log
         env:
           GRADLE_OPTS: -Xmx3G
@@ -72,16 +83,16 @@ jobs:
           path: build/libs/*.jar
           if-no-files-found: error
 
-      # 把失败日志推到 ci-logs 分支，方便没有 GitHub admin 权限时也能读到完整报错
+      # 失败时把日志推到独立分支，避免 6 格并发互相覆盖
       - name: Publish failure log
         if: failure()
         run: |
           mkdir -p ci-logs
-          cp build-${{ matrix.mc }}-${{ matrix.platform }}.log "ci-logs/${{ matrix.mc }}-${{ matrix.platform }}.log" || true
+          cp build-${{ matrix.mc }}-${{ matrix.platform }}.log \
+             "ci-logs/${{ matrix.mc }}-${{ matrix.platform }}.log" 2>/dev/null || true
           git config user.name "ci-bot"
           git config user.email "ci-bot@users.noreply.github.com"
-          git add ci-logs
+          git add -A ci-logs
           git commit -m "ci log ${{ matrix.mc }} ${{ matrix.platform }}" || true
-          git push origin HEAD:refs/heads/ci-logs --force
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          git push --force origin \
+            HEAD:refs/heads/ci-logs/${{ matrix.mc }}-${{ matrix.platform }}

@@ -1,0 +1,54 @@
+name: probe
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 每周一 05:23 UTC 刷新一次权威版本清单
+    - cron: '23 5 * * 1'
+
+permissions:
+  contents: write
+
+# ============================================================
+# 版本清单探针
+#
+# 本机 DNS 被污染，拿不到 maven.neoforged.net，所以让 CI（网络正常）
+# 把权威清单抓下来推到 ci-logs/probe 分支，本机用 SSH 直接拉来看。
+# 这样版本表就不用靠猜。
+# ============================================================
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Collect version metadata
+        run: |
+          mkdir -p probe
+          # NeoForge 全部版本号
+          curl -sS --max-time 60 \
+            https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml \
+            -o probe/neoforge-metadata.xml || echo 'metadata fetch failed'
+          grep -o '<version>[^<]*</version>' probe/neoforge-metadata.xml 2>/dev/null \
+            | sed 's/<[^>]*>//g' | sort -V > probe/neoforge-versions.txt || true
+          # 每个 MC 版本的 Fabric loader / fabric-api 推荐版本
+          for mc in 1.21.1 1.21.2 1.21.3 1.21.4 1.21.5 1.21.6 1.21.7 1.21.8 1.21.9 1.21.10 1.21.11 26.1 26.1.1 26.1.2 26.2 26.3; do
+            curl -sS --max-time 30 "https://meta.fabricmc.net/v2/versions/loader/$mc" \
+              -o "probe/fabric-loader-$mc.json" || echo "loader $mc failed"
+          done
+          # fabric-api 每个 MC 版本的最新版本
+          curl -sS --max-time 60 \
+            https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/maven-metadata.xml \
+            -o probe/fabric-api-metadata.xml || echo 'fabric-api metadata failed'
+          grep -o '<version>[^<]*</version>' probe/fabric-api-metadata.xml 2>/dev/null \
+            | sed 's/<[^>]*>//g' | sort -V > probe/fabric-api-versions.txt || true
+          wc -l probe/*.txt
+
+      - name: Publish probe
+        run: |
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@users.noreply.github.com"
+          git add -A probe
+          git commit -m "probe version metadata" || true
+          git push --force origin HEAD:refs/heads/ci-logs/probe

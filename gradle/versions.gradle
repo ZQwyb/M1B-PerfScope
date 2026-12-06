@@ -9,24 +9,25 @@
 //   一次构建 = 一个 (MC版本 × 加载器)，由 CI 矩阵用
 //   -PmcVersion / -Pplatform 分别驱动。源码共享，业务代码只有一份。
 //
-// 【NeoForge 版本号方案】
-//   MC 1.21.1  -> 21.1.x    MC 1.21.11 -> 21.11.x
-//   MC 26.1    -> 26.1.0.x  MC 26.1.1  -> 26.1.1.x
-//   MC 26.1.2  -> 26.1.2.x  MC 26.2    -> 26.2.0.x
-//   MC 26.3    -> 26.3.0.x
-// 26.x 的方案尚未在真机核对过，所以每个版本给一组候选前缀，
-// 取第一个能匹配到版本的（并把实际选中的打出来），CI 日志可核对。
+// 【NeoForge 版本号方案】两代不一样，别混：
+//   MC 1.21.x  ->  21.<minor>.<build>      例：21.1.209 / 21.11.63
+//   MC 26.x    ->  26.<minor>.<patch>.<build>  例：26.1.0.5 / 26.3.0.2
+//   （26.x 世代 tag 实测形如 release/26.1.0.0-alpha.15，确为四段式；
+//     1.21.x 世代 tag 形如 release/21.1.209，三段式）
+//
+// 【解析方式】NeoForge 的 maven-metadata 在本机被 DNS 污染拿不到，
+//   所以在构建时（CI 环境网络正常）实时拉取并挑最高的稳定版。
+//   前缀匹配不上就抛异常，并把同代候选版本一起打出来，便于对着改表。
 //
 // 数据来源（2026-12-06 实测）：
-//   fabricApi = maven.fabricmc.net fabric-api maven-metadata 逐版本解析
-//   neoforge  = 构建时从 maven.neoforged.net 的 maven-metadata 动态解析
-//               （本机 DNS 被污染拿不到补丁号，CI 环境网络正常）
+//   fabricApi   = maven.fabricmc.net fabric-api maven-metadata 逐版本解析
+//   fabricLoader= meta.fabricmc.net 推荐 loader（16 个版本实测均为 0.20.1）
+//   neoforge    = 构建时从 maven.neoforged.net 动态解析
 // ============================================================
 
 ext.fabricLoader = '0.20.1'
-ext.loomVersion = '1.19-SNAPSHOT'
 
-// MC 版本 -> [fabric-api, NeoForge 前缀候选, Java 版本, family]
+// MC 版本 -> [fabric-api, NeoForge 版本前缀候选, Java 版本, family]
 ext.mcTable = [
     '1.21.1' : ['0.116.19+1.21.1', ['21.1.'], 21, 'mc121'],
     '1.21.2' : ['0.106.1+1.21.2',  ['21.2.'], 21, 'mc121'],
@@ -39,11 +40,11 @@ ext.mcTable = [
     '1.21.9' : ['0.134.1+1.21.9',  ['21.9.'], 21, 'mc121'],
     '1.21.10': ['0.138.4+1.21.10', ['21.10.'], 21, 'mc121'],
     '1.21.11': ['0.141.7+1.21.11', ['21.11.'], 21, 'mc121'],
-    '26.1'  : ['0.145.1+26.1',    ['26.1.0.', '26.1.'], 25, 'mc26'],
-    '26.1.1': ['0.145.4+26.1.1',  ['26.1.1.', '26.1.'], 25, 'mc26'],
-    '26.1.2': ['0.155.4+26.1.2',  ['26.1.2.', '26.1.'], 25, 'mc26'],
-    '26.2'  : ['0.161.1+26.2',    ['26.2.0.', '26.2.'], 25, 'mc26'],
-    '26.3'  : ['0.169.0+26.3',    ['26.3.0.', '26.3.'], 25, 'mc26'],
+    '26.1'  : ['0.145.1+26.1',    ['26.1.0.'], 25, 'mc26'],
+    '26.1.1': ['0.145.4+26.1.1',  ['26.1.1.'], 25, 'mc26'],
+    '26.1.2': ['0.155.4+26.1.2',  ['26.1.2.'], 25, 'mc26'],
+    '26.2'  : ['0.161.1+26.2',    ['26.2.0.'], 25, 'mc26'],
+    '26.3'  : ['0.169.0+26.3',    ['26.3.0.'], 25, 'mc26'],
 ]
 
 ext.mcVersions = ext.mcTable.keySet().toList()
@@ -72,7 +73,7 @@ ext.familyFor = { String mc ->
  * 解析 NeoForge 的具体版本号：从官方 maven-metadata 里挑前缀匹配的最高稳定版。
  *
  * <p>拉不到就抛异常，不静默退回动态版本 —— 动态版本会让每次 CI 解析到不同结果，
- * 不可复现，宁可失败得清楚。失败时把候选版本一并打出来，方便对着改前缀表。</p>
+ * 不可复现，宁可失败得清楚。失败时把同代候选版本一并打出来，方便对着改前缀表。</p>
  */
 ext.resolveNeoForgeVersion = { String mc ->
     def prefixes = ext.neoPrefixesFor(mc)
@@ -84,10 +85,12 @@ ext.resolveNeoForgeVersion = { String mc ->
     try {
         def conn = new URL(url).openConnection()
         conn.connectTimeout = 20000
-        conn.readTimeout = 40000
+        conn.readTimeout = 60000
+        conn.setRequestProperty('User-Agent', 'M1B-PerfScope-build')
         versions = new XmlSlurper().parse(conn.inputStream).versioning.versions.version.collect { it.text() }
     } catch (Throwable t) {
-        throw new GradleException('无法拉取 NeoForge maven-metadata（' + t.getClass().getSimpleName() + '）: ' + url)
+        throw new GradleException(
+            '无法拉取 NeoForge maven-metadata（' + t.getClass().getSimpleName() + '）: ' + url)
     }
     def stable = versions.findAll { v ->
         !v.contains('-') && !v.contains('beta') && !v.contains('rc') && !v.contains('alpha')
@@ -95,7 +98,9 @@ ext.resolveNeoForgeVersion = { String mc ->
     def chosen = null
     def usedPrefix = null
     prefixes.each { pfx ->
-        if (chosen != null) return
+        if (chosen != null) {
+            return
+        }
         def hits = stable.findAll { it.startsWith(pfx) }
         if (!hits.isEmpty()) {
             chosen = hits.max { v -> v.tokenize('.').collect { q -> q.isInteger() ? q.toInteger() : 0 } }
