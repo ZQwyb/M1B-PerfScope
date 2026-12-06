@@ -1,6 +1,10 @@
 name: build-full
 
 on:
+  push:
+    branches: [ full-matrix ]
+    # 专用触发分支：推一个名为 full-matrix 的分支即可跑全矩阵，
+    # 跑完删掉即可（workflow_dispatch 需要 API token，本机没有）。
   workflow_dispatch:
   schedule:
     # 每周一次全矩阵回归（周一 04:17 UTC）
