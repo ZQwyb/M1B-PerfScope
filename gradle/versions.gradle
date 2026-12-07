@@ -69,8 +69,10 @@ ext.mcTable = [
 // （之前两张表列数不同，build.gradle 按 3 列索引取值 →
 //   mcTable 的 row[1] 取到的是 NeoForge 版本号 '21.1.268'，
 //   当成 Java 版本 as int 解析就报 NumberFormatException）
-ext.fabricOnlyTable = [
-]
+// 注意必须写成空 Map（[:]）而不是空 List（[]）：
+// 下面 ext.mcVersions 要对两张表调 keySet()，List 没这个方法，
+// 会报 No signature of method: java.util.ArrayList.keySet()
+ext.fabricOnlyTable = [:]
 
 ext.mcVersions = (ext.mcTable.keySet() + ext.fabricOnlyTable.keySet()).toList()
 
