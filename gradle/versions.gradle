@@ -59,8 +59,14 @@ ext.mcTable = [
 
 // 只有 Fabric 的版本（NeoForge 还没出）：MC 26.4 已发布，fabric-api 有 0.169.1+26.4，
 // 而 NeoForge 的 maven 里还没有 26.4（最新只到 26.3.0.119）。
+// 列序必须与 mcTable 完全一致：
+//   [fabric-api, NeoForge 版本号, Java 版本, family]
+// fabricOnlyTable 没有 NeoForge 版本，第二列填空字符串。
+// （之前两张表列数不同，build.gradle 按 3 列索引取值 →
+//   mcTable 的 row[1] 取到的是 NeoForge 版本号 '21.1.268'，
+//   当成 Java 版本 as int 解析就报 NumberFormatException）
 ext.fabricOnlyTable = [
-'26.4'  : ['0.169.1+26.4',      25, 'family26'],
+'26.4'  : ['0.169.1+26.4', '', 25, 'family26'],
 ]
 
 ext.mcVersions = (ext.mcTable.keySet() + ext.fabricOnlyTable.keySet()).toList()

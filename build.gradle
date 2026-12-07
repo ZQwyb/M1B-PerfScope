@@ -68,11 +68,12 @@ if (inFabricOnly && ext.platform != 'fabric') {
             + ' 目前只有 Fabric 版（NeoForge 尚未发布），该组合不存在')
 }
 def row = inMain ? ext.mcTable[ext.mcVersion] : ext.fabricOnlyTable[ext.mcVersion]
-ext.family = row[2]
-ext.javaVersion = row[1]
+// 列序（两张表一致）：[fabric-api, NeoForge 版本号, Java 版本, family]
 ext.fabricApi = row[0]
+ext.neoforgeVersion = row[1]
+ext.javaVersion = row[2]
+ext.family = row[3]
 ext.fabricLoader = project.findProperty('fabric_loader_version') ?: '0.20.1'
-ext.neoforgeVersion = null
 
 logger.lifecycle('[build] MC ' + ext.mcVersion + ' / ' + ext.platform
         + ' / family=' + ext.family + ' / java=' + ext.javaVersion)
@@ -164,8 +165,11 @@ if (ext.platform == 'fabric') {
 } else if (ext.platform == 'neoforge') {
     apply plugin: 'net.neoforged.moddev'
 
-    def nfVersion = ext.mcTable[depMc][1]
-    ext.neoforgeVersion = nfVersion
+    // NeoForge 版本号来自版本表第二列（已在上面统一取好）
+    def nfVersion = ext.neoforgeVersion
+    if (nfVersion == null || nfVersion.toString().isEmpty()) {
+        throw new GradleException('MC ' + depMc + ' 没有可用的 NeoForge 版本号')
+    }
 
     neoForge {
         version = nfVersion
@@ -211,7 +215,9 @@ processResources {
         platform       : resPlatform,
         loader_version : resPlatform == 'fabric'
                 ? resFabricLoader
-                : (resNeoVersion == null ? '1' : resNeoVersion.split('\\.')[0]),
+                : (resNeoVersion == null || resNeoVersion.toString().isEmpty()
+                        ? '1'
+                        : resNeoVersion.toString().split('\\.')[0]),
         java_version   : resJava,
         mod_license    : project.findProperty('mod_license') ?: 'MIT',
     ]
