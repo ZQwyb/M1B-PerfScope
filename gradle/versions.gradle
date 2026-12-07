@@ -57,8 +57,12 @@ ext.mcTable = [
 '26.3'  : ['0.169.0+26.3',    '26.3.0.119',      25, 'family26'],
 ]
 
-// 只有 Fabric 的版本（NeoForge 还没出）：MC 26.4 已发布，fabric-api 有 0.169.1+26.4，
-// 而 NeoForge 的 maven 里还没有 26.4（最新只到 26.3.0.119）。
+// 「只有 Fabric 的版本」占位表（NeoForge 还没出的 MC 版本放这里）。
+// 目前为空：MC 26.4 尚未正式发布 —— Mojang manifest 里只有 26.4-rc-1 /
+// 26.4-pre-* / 26.4-snapshot-*，没有正式版 26.4，Loom 解析会报
+// "Failed to find minecraft version: 26.4"（fabric-api 已有 +26.4 构建，
+// 但游戏本体没发正式版，不能编）。等 26.4 正式发布再加进来。
+//
 // 列序必须与 mcTable 完全一致：
 //   [fabric-api, NeoForge 版本号, Java 版本, family]
 // fabricOnlyTable 没有 NeoForge 版本，第二列填空字符串。
@@ -66,7 +70,6 @@ ext.mcTable = [
 //   mcTable 的 row[1] 取到的是 NeoForge 版本号 '21.1.268'，
 //   当成 Java 版本 as int 解析就报 NumberFormatException）
 ext.fabricOnlyTable = [
-'26.4'  : ['0.169.1+26.4', '', 25, 'family26'],
 ]
 
 ext.mcVersions = (ext.mcTable.keySet() + ext.fabricOnlyTable.keySet()).toList()
