@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>M1B-PerfScope 遥测仪表盘</title>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="stylesheet" href="/dashboard/assets/style.css">
+  <script src="/dashboard/assets/chart.umd.js"></script>
+  <script src="/dashboard/assets/data.js" defer></script>
+  <script src="/dashboard/assets/ui.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>M1B-PerfScope 遥测仪表盘</h1>
+    <p>实时监控 Minecraft 性能指标 · 采集自全球玩家</p>
+    <p class="notice">当前库内含示例数据（批次 ID 以 demo- 开头），真实数据到达后同表并存。</p>
+    <div class="status-bar">
+      <span id="last-update">最后更新： — </span>
+      <span id="total-batches">批次： — </span>
+      <span id="online">状态： <span class="offline">离线</span></span>
+    </div>
+  </header>
+  <nav>
+    <a href="#overview">概览</a>
+    <a href="#versions">版本对比</a>
+    <a href="#hardware">硬件分析</a>
+    <a href="#gameplay">游戏内指标</a>
+    <a href="#trends">趋势分析</a>
+    <a href="#recent">最近批次</a>
+  </nav>
+  <main>
+    <section id="overview">
+      <h2>整体概览</h2>
+      <div class="grid cards">
+        <div class="card"><h3>总批次</h3><p id="total-batches-count"> — </p></div>
+        <div class="card"><h3>版本组合</h3><p id="total-versions-count"> — </p></div>
+        <div class="card"><h3>指标种类</h3><p id="total-metrics-count"> — </p></div>
+        <div class="card"><h3>平均 FPS</h3><p id="avg-fps-count"> — </p></div>
+        <div class="card"><h3>平均 Tick ms</h3><p id="avg-tick-count"> — </p></div>
+      </div>
+      <div class="chart-container"><canvas id="fps-trend"></canvas></div>
+    </section>
+    <section id="versions">
+      <h2>版本 &amp; 加载器对比</h2>
+      <div class="grid">
+        <div class="chart-container"><canvas id="version-fps"></canvas></div>
+        <div class="chart-container"><canvas id="version-tick"></canvas></div>
+      </div>
+    </section>
+    <section id="hardware">
+      <h2>硬件分析</h2>
+      <div class="grid">
+        <div class="chart-container"><canvas id="gpu-vendor"></canvas></div>
+        <div class="chart-container"><canvas id="cpu-temp"></canvas></div>
+      </div>
+    </section>
+    <section id="gameplay">
+      <h2>游戏内指标</h2>
+      <div class="grid">
+        <div class="chart-container"><canvas id="chunk-pending"></canvas></div>
+        <div class="chart-container"><canvas id="entities-loaded"></canvas></div>
+        <div class="chart-container"><canvas id="shaders-on"></canvas></div>
+      </div>
+    </section>
+    <section id="trends">
+      <h2>系统资源趋势</h2>
+      <div class="grid">
+        <div class="chart-container"><canvas id="cpu-freq"></canvas></div>
+        <div class="chart-container"><canvas id="cpu-temp-sys"></canvas></div>
+        <div class="chart-container"><canvas id="gpu-freq"></canvas></div>
+        <div class="chart-container"><canvas id="battery"></canvas></div>
+      </div>
+    </section>
+    <section id="recent">
+      <h2>最近批次</h2>
+      <table>
+        <thead><tr>
+          <th>批次 ID</th><th>时间</th><th>MC 版本</th><th>加载器</th>
+          <th>FPS</th><th>Tick</th><th>GPU</th><th>CPU</th>
+        </tr></thead>
+        <tbody id="recent-batches">
+          <tr><td colspan="8" class="loading">加载中…</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+  <footer><p>© 2026 ZQwyb · 数据来源：M1B-PerfScope 遥测</p></footer>
+</body>
+</html>

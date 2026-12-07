@@ -2,11 +2,11 @@ name = "m1b-perfscope-collector"
 main = "worker.js"
 compatibility_date = "2026-12-06"
 
-# D1 绑定（wrangler d1 create m1b-perfscope 后填 database_id）
+# D1 绑定（2026-12-07 创建，区域 WNAM）
 [[d1_databases]]
 binding = "DB"
 database_name = "m1b-perfscope"
-database_id = "REPLACE_WITH_YOUR_D1_ID"
+database_id = "6bb80d79-0344-4021-a1bf-a1f4d28aec65"
 
 # 可选：设置后 mod 上报必须带 X-Token 头（防止被灌垃圾）
 # [vars]
