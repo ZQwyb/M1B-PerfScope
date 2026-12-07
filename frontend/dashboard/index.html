@@ -9,6 +9,7 @@
   <script src="/dashboard/assets/chart.umd.js"></script>
   <script src="/dashboard/assets/data.js" defer></script>
   <script src="/dashboard/assets/ui.js" defer></script>
+  <script src="/dashboard/assets/players.js" defer></script>
 </head>
 <body>
   <header>
@@ -27,6 +28,7 @@
     <a href="#hardware">硬件分析</a>
     <a href="#gameplay">游戏内指标</a>
     <a href="#trends">趋势分析</a>
+    <a href="#players">玩家档案</a>
     <a href="#recent">最近批次</a>
   </nav>
   <main>
@@ -71,6 +73,36 @@
         <div class="chart-container"><canvas id="gpu-freq"></canvas></div>
         <div class="chart-container"><canvas id="battery"></canvas></div>
       </div>
+    </section>
+    <section id="players">
+      <h2>玩家档案</h2>
+      <p class="sec-desc">每个设备一个档案。没认领的设备也在列表里，只是没有名字 —— 玩家可在客户端面板里用认领码给设备起名。</p>
+      <div class="grid two">
+        <div class="panel">
+          <h3>认领设备</h3>
+          <p class="hint">把客户端面板里显示的认领码填进来，再起个名字。认领码只是本地随机串，不含任何账号信息。</p>
+          <div class="field">
+            <label for="claim-code">认领码</label>
+            <input id="claim-code" type="text" placeholder="例如 11111111-aaaa-4bbb-8ccc-000000000001" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="claim-alias">名字</label>
+            <input id="claim-alias" type="text" placeholder="例如 老王的手机" maxlength="48" autocomplete="off">
+          </div>
+          <button id="claim-btn" type="button">认领</button>
+          <p id="claim-msg" class="msg"></p>
+        </div>
+        <div class="panel">
+          <h3>设备档案</h3>
+          <div class="filters">
+            <button class="chip on" data-filter="all">全部</button>
+            <button class="chip" data-filter="claimed">已认领</button>
+            <button class="chip" data-filter="anonymous">未认领</button>
+          </div>
+          <div id="device-list" class="device-list"><p class="loading">加载中…</p></div>
+        </div>
+      </div>
+      <div id="device-detail" class="detail hidden"></div>
     </section>
     <section id="recent">
       <h2>最近批次</h2>

@@ -41,6 +41,15 @@ export default {
       if (url.pathname === '/v1/series' && request.method === 'GET') {
         return await handleSeries(url, env);
       }
+      if (url.pathname === '/v1/claim' && request.method === 'POST') {
+        return await handleClaim(request, env);
+      }
+      if (url.pathname === '/v1/devices' && request.method === 'GET') {
+        return await handleDevices(url, env);
+      }
+      if (url.pathname.startsWith('/v1/device/') && request.method === 'GET') {
+        return await handleDevice(url, env);
+      }
       if (url.pathname === '/v1/health') {
         return json({ ok: true, service: 'm1b-perfscope', schema: SCHEMA_VERSION });
       }
@@ -127,11 +136,12 @@ async function persist(env, batchId, profile, win, metrics, events, request) {
   if (dup) return;
 
   await db.prepare(
-    'INSERT INTO batches (batch_id, received_at, window_from, window_to, mc_version, loader, os, gpu_vendor, cpu_model, profile_json) ' +
-    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    'INSERT INTO batches (batch_id, received_at, window_from, window_to, mc_version, loader, os, gpu_vendor, cpu_model, profile_json, device_id, claim_code) ' +
+    'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
   ).bind(batchId, now, from, to,
     str(profile.mc_version), str(profile.loader), str(profile.os),
-    str(profile.gpu_vendor), str(profile.cpu_model), JSON.stringify(profile)).run();
+    str(profile.gpu_vendor), str(profile.cpu_model), JSON.stringify(profile),
+    str(profile.device_id), str(profile.claim_code)).run();
 
   const metricNames = Object.keys(metrics);
   if (metricNames.length) {
@@ -247,6 +257,191 @@ async function handleSeries(url, env) {
       cnt: Number(r.cnt || 0),
     })),
   });
+}
+
+
+/**
+ * 玩家认领设备（B 方案：玩家自报名）。
+ *
+ * 玩家在客户端面板里看到自己的 claim_code（本地随机串，只在认领时提交一次），
+ * 到网站输入 claim_code + 昵称，服务端把 claim_code 绑定到该设备的 device_id。
+ *
+ * 认领只存玩家自己填的昵称，不涉及任何 MC 账号信息。
+ * 没认领的设备照样上报、照样统计，只是没有名字。
+ */
+async function handleClaim(request, env) {
+  const db = env.DB;
+  if (!db) return json({ error: 'no_db' }, 500);
+
+  let payload;
+  try {
+    payload = await readJson(request);
+  } catch (e) {
+    return json({ error: 'bad_json' }, 400);
+  }
+  if (!payload || typeof payload !== 'object') {
+    return json({ error: 'bad_json' }, 400);
+  }
+
+  const code = String(payload.claim_code || '').trim();
+  const alias = String(payload.alias || '').trim().slice(0, 48);
+  if (!code) return json({ error: 'missing_claim_code' }, 400);
+  if (!alias) return json({ error: 'missing_alias' }, 400);
+
+  // 认领码优先（客户端生成的短码），兼容直接拿 device_id 认领的老数据
+  const hit = await db.prepare(
+    'SELECT device_id FROM batches WHERE claim_code = ? OR device_id = ? LIMIT 1'
+  ).bind(code, code).first();
+  if (!hit || !hit.device_id) {
+    return json({ error: 'unknown_claim_code' }, 404);
+  }
+
+  const now = Date.now();
+  await db.prepare(
+    'INSERT INTO device_claims (device_id, alias, claimed_at, updated_at) VALUES (?, ?, ?, ?) ' +
+    'ON CONFLICT(device_id) DO UPDATE SET alias = excluded.alias, updated_at = excluded.updated_at'
+  ).bind(hit.device_id, alias, now, now).run();
+
+  return json({ ok: true, alias, device_short: shortId(hit.device_id) });
+}
+
+/**
+ * 设备（玩家）档案列表。
+ * 没认领的设备也列出来，alias 为 null —— 想匿名也行。
+ */
+async function handleDevices(url, env) {
+  const db = env.DB;
+  if (!db) return json({ error: 'no_db' }, 500);
+
+  const only = url.searchParams.get('claimed');
+  const since = parseSince(url.searchParams.get('since'));
+
+  const rows = await db.prepare(
+    'SELECT b.device_id, c.alias, c.claimed_at, c.updated_at, ' +
+    'COUNT(*) AS batches, MAX(b.received_at) AS last_seen, ' +
+    'MAX(b.window_to) AS last_window, ' +
+    'MAX(b.mc_version) AS mc_version, MAX(b.loader) AS loader, ' +
+    'MAX(b.gpu_vendor) AS gpu_vendor, MAX(b.cpu_model) AS cpu_model, ' +
+    'MAX(b.os) AS os ' +
+    'FROM batches b LEFT JOIN device_claims c ON c.device_id = b.device_id ' +
+    (since ? 'WHERE b.received_at >= ? ' : '') +
+    'GROUP BY b.device_id ORDER BY last_seen DESC LIMIT 200'
+  ).bind(...(since ? [since] : [])).all();
+
+  let list = (rows.results || []).map(r => ({
+    device_short: shortId(r.device_id),
+    alias: r.alias || null,
+    claimed_at: r.claimed_at || null,
+    batches: Number(r.batches || 0),
+    last_seen: r.last_seen || null,
+    mc_version: r.mc_version || '-',
+    loader: r.loader || '-',
+    gpu_vendor: r.gpu_vendor || '-',
+    cpu_model: r.cpu_model || '-',
+    os: r.os || '-',
+  }));
+
+  if (only === 'claimed') {
+    list = list.filter(x => x.alias);
+  } else if (only === 'anonymous') {
+    list = list.filter(x => !x.alias);
+  }
+
+  return json({
+    total: list.length,
+    claimed: list.filter(x => x.alias).length,
+    devices: list,
+  });
+}
+
+/**
+ * 单设备详情：硬件画像 + 各指标概览 + 最近批次。
+ */
+async function handleDevice(url, env) {
+  const db = env.DB;
+  if (!db) return json({ error: 'no_db' }, 500);
+
+  const code = url.pathname.slice('/v1/device/'.length);
+  const since = parseSince(url.searchParams.get('since') || '30d');
+
+  // 支持完整 device_id，也支持页面上展示的 8 位短前缀（前缀必须唯一才给查）
+  const resolved = await db.prepare(
+    'SELECT device_id FROM batches WHERE device_id = ? OR device_id LIKE ? OR claim_code = ? '
+  ).bind(code, code + '%', code).all();
+  const ids = [];
+  for (const r of resolved.results || []) {
+    if (r.device_id && ids.indexOf(r.device_id) < 0) ids.push(r.device_id);
+  }
+  if (ids.length !== 1) {
+    return json({ error: ids.length ? 'ambiguous_device' : 'unknown_device' }, 404);
+  }
+  const fullId = ids[0];
+
+  const claim = await db.prepare(
+    'SELECT alias, claimed_at, updated_at FROM device_claims WHERE device_id = ?'
+  ).bind(fullId).first();
+
+  const agg = await db.prepare(
+    'SELECT COUNT(DISTINCT b.batch_id) AS batches, MIN(b.window_to) AS first_window, ' +
+    'MAX(b.window_to) AS last_window, ' +
+    'MAX(b.mc_version) AS mc_version, MAX(b.loader) AS loader, ' +
+    'MAX(b.gpu_vendor) AS gpu_vendor, MAX(b.cpu_model) AS cpu_model, ' +
+    'MAX(b.os) AS os ' +
+    'FROM batches b WHERE b.device_id = ? AND b.window_to >= ?'
+  ).bind(fullId, since).first();
+
+  if (!agg || !agg.batches) {
+    return json({ error: 'unknown_device' }, 404);
+  }
+
+  const metrics = await db.prepare(
+    'SELECT s.metric, COUNT(*) AS n, AVG(s.avg) AS avg_v, AVG(s.p50) AS p50_v, ' +
+    'AVG(s.p95) AS p95_v, AVG(s.p99) AS p99_v, MIN(s.min) AS min_v, MAX(s.max) AS max_v ' +
+    'FROM metric_samples s JOIN batches b ON b.batch_id = s.batch_id ' +
+    'WHERE b.device_id = ? AND b.window_to >= ? GROUP BY s.metric ORDER BY s.metric'
+  ).bind(fullId, since).all();
+
+  const recent = await db.prepare(
+    'SELECT batch_id, window_to, received_at, mc_version, loader FROM batches ' +
+    'WHERE device_id = ? ORDER BY window_to DESC LIMIT 30'
+  ).bind(fullId).all();
+
+  return json({
+    device_short: shortId(fullId),
+    alias: (claim && claim.alias) || null,
+    claimed_at: (claim && claim.claimed_at) || null,
+    summary: {
+      batches: Number(agg.batches || 0),
+      first_window: agg.first_window || null,
+      last_window: agg.last_window || null,
+      mc_version: agg.mc_version || '-',
+      loader: agg.loader || '-',
+      gpu_vendor: agg.gpu_vendor || '-',
+      cpu_model: agg.cpu_model || '-',
+      os: agg.os || '-',
+    },
+    metrics: (metrics.results || []).map(m => ({
+      metric: m.metric,
+      n: Number(m.n || 0),
+      avg: round(m.avg_v),
+      p50: round(m.p50_v),
+      p95: round(m.p95_v),
+      p99: round(m.p99_v),
+      min: round(m.min_v),
+      max: round(m.max_v),
+    })),
+    recent: (recent.results || []).map(r => ({
+      batch_id: r.batch_id,
+      timestamp: r.window_to || r.received_at,
+      mc_version: r.mc_version || '-',
+      loader: r.loader || '-',
+    })),
+  });
+}
+
+/** 设备标识只展示前 8 位，避免截图分享泄露完整 ID。 */
+function shortId(v) {
+  return v ? String(v).slice(0, 8) : null;
 }
 
 async function handleStats(url, env) {
